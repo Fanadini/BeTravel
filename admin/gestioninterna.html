@@ -1230,7 +1230,7 @@ const TABLE_CONFIG = {
     cols: item => [escHtml(item.proveedor||'—'), escHtml(item.concepto||''), `<span class="money ${item.moneda==='USD'?'usd':''}">${fmtMoney(item.monto,item.moneda)}</span>`, fmtDate(item.fecha), badgeHtml('facturas',item)]
   },
   recordatorios: {
-    cols: item => [escHtml(item.tipo||'Otro'), escHtml(item.titulo||'—'), fmtDate(item.fecha), escHtml(RECUR_LABELS[item.recurrencia]||'Ninguna'), badgeHtml('recordatorios',item)]
+    cols: item => [escHtml(item.tipo||'Otro'), escHtml(item.titulo||'—') + (s => s ? `<div style="font-size:11px;color:rgba(43,43,43,.6);margin-top:2px">Ventas del ${fmtDate(s.desde)} al ${fmtDate(s.hasta)}</div>` : '')(bspSemana(item)), fmtDate(item.fecha), escHtml(RECUR_LABELS[item.recurrencia]||'Ninguna'), badgeHtml('recordatorios',item)]
   }
 };
 const RECUR_LABELS = { ninguna:'Ninguna', semanal:'Semanal', quincenal:'Quincenal', mensual:'Mensual' };
@@ -2163,6 +2163,10 @@ const FORM_BUILDERS = {
       <div><label class="fl">Fecha</label><input class="fi" id="f-fecha" type="date" value="${item?.fecha||''}"></div>
       <div><label class="fl">Monto (opcional)</label><input class="fi" id="f-monto" type="number" step="0.01" value="${item?.monto??''}"></div>
     </div>
+    <div class="frow2">
+      <div><label class="fl">Ventas desde (período BSP)</label><input class="fi" id="f-ventasDesde" type="date" value="${item?.ventasDesde || (bspSemana(item) || {}).desde || ''}"></div>
+      <div><label class="fl">Ventas hasta</label><input class="fi" id="f-ventasHasta" type="date" value="${item?.ventasHasta || (bspSemana(item) || {}).hasta || ''}"></div>
+    </div>
     <div class="frow"><label class="fl">Moneda</label>${monedaSelect(item?.moneda)}</div>
     <div class="frow"><label class="fl">Notas</label><textarea class="fta" id="f-notas" placeholder="Detalle…">${escHtml(item?.notas)}</textarea></div>
     <div class="check-row"><input type="checkbox" id="f-resuelto" ${item?.resuelto?'checked':''}><label for="f-resuelto">Resuelto</label></div>
@@ -2193,7 +2197,7 @@ function closeForm(){
 
 const FIELD_MAP = {
   facturas: ['proveedor','concepto','monto','moneda','tipoCambio','emision','fecha','estado','fechaPago','notas'],
-  recordatorios: ['tipo','titulo','fecha','recurrencia','monto','moneda','notas'],
+  recordatorios: ['tipo','titulo','fecha','recurrencia','monto','moneda','notas','ventasDesde','ventasHasta'],
 };
 
 function saveForm(){
@@ -2258,18 +2262,27 @@ const BSP_CALENDAR_2026 = [
   ['20261203W','2026-12-16','2026-12-22','2026-12-28'], ['20261204W','2026-12-23','2026-12-31','2027-01-06'],
 ];
 
+// Semana de ventas que cubre un recordatorio BSP: la cargada a mano o, si no, la del calendario (por período del título o por fecha de pago)
+function bspSemana(item){
+  if (!item) return null;
+  if (item.ventasDesde && item.ventasHasta) return { desde: item.ventasDesde, hasta: item.ventasHasta };
+  if (item.tipo !== 'BSP') return null;
+  const per = (String(item.titulo || '').match(/\b(\d{8}W)\b/) || [])[1];
+  const fila = BSP_CALENDAR_2026.find(x => (per && x[0] === per)) || BSP_CALENDAR_2026.find(x => x[3] === item.fecha);
+  return fila ? { desde: fila[1], hasta: fila[2] } : null;
+}
 function importBspCalendar(){
   const existentes = new Set(STATE.recordatorios.filter(r => r.tipo==='BSP').map(r => r.fecha));
   const nuevos = BSP_CALENDAR_2026.filter(([, , , fecha]) => !existentes.has(fecha));
   if (!nuevos.length){ alert('Ya están cargadas todas las fechas de pago BSP 2026.'); return; }
   if (!confirm(`Se van a cargar ${nuevos.length} recordatorio(s) de pago BSP (calendario semanal 2026 de agencias, aéreo). ¿Continuar?`)) return;
   const updates = {};
-  nuevos.forEach(([periodo, , , fecha]) => {
+  nuevos.forEach(([periodo, desde, hasta, fecha]) => {
     const key = REFS.recordatorios.push().key;
     updates[key] = {
       tipo:'BSP',
       titulo:`Pago BSP aéreo — período ${periodo}`,
-      fecha,
+      fecha, ventasDesde: desde, ventasHasta: hasta,
       recurrencia:'semanal',
       monto:0,
       moneda:'ARS',
