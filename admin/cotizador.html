@@ -246,6 +246,11 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 
 /* Resumen lateral */
 .side{position:sticky;top:12px;align-self:start}
+.seg-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.seg-tabs button{font:500 13px Inter,sans-serif;padding:7px 14px;border-radius:99px;border:1px solid var(--beige-d,#d5cec3);background:#fff;color:var(--dark,#2B2B2B);cursor:pointer}
+.seg-tabs button span{color:rgba(43,43,43,.45);margin-left:4px;font-variant-numeric:tabular-nums}
+.seg-tabs button.on{background:var(--teal,#0F3D3E);border-color:var(--teal,#0F3D3E);color:#fff}.seg-tabs button.on span{color:rgba(255,255,255,.7)}
+@media(max-width:640px){.seg-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.seg-tabs button{flex:0 0 auto}}
 .mas-acc{position:relative}
 .mas-acc>summary{list-style:none;cursor:pointer;text-align:center}
 .mas-acc>summary::-webkit-details-marker{display:none}
@@ -565,6 +570,7 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
         <button class="new-btn" onclick="nuevaCotizacion()">+ Nueva cotización</button>
       </div>
     </div>
+    <div class="seg-tabs" id="seg-tabs"></div>
     <div class="table-scroll"><table class="data-table">
       <thead><tr><th>Código</th><th>Cliente</th><th>Propuesta</th><th>Fechas</th><th>Pax</th><th>Total</th><th>Estado</th><th>Actualizada</th><th class="no-solo-cot">Creada por</th></tr></thead>
       <tbody id="tbody-cot"></tbody>
@@ -1198,14 +1204,25 @@ function paqueteTipos(c, lista){
 function habNombre(h){ return (h.tipo === 'Otra' ? 'Habitación' : h.tipo) + (String(h.categoria||'').trim() ? ' · ' + String(h.categoria).trim() : ''); }
 
 // ── LISTA ──────────────────────────────────────────────────────────────────
+// Segmento de cada cotización: el check "vacacional" o el prefijo del código (Corp, Grup, Vac)
+const SEGMENTOS = [['corp', 'Corporativo'], ['grup', 'Grupos'], ['vac', 'Vacacional'], ['otro', 'Sin segmento']];
+function segDe(c){ if (c.vacacional) return 'vac'; const p = String(c.codigo || '').trim().toLowerCase(); return p.startsWith('corp') ? 'corp' : p.startsWith('grup') ? 'grup' : p.startsWith('vac') ? 'vac' : 'otro'; }
+let SEG = (() => { try { return localStorage.getItem('bt_cot_seg') || ''; } catch (e) { return ''; } })();
+function setSeg(v){ SEG = v; try { localStorage.setItem('bt_cot_seg', v); } catch (e) {} renderList(); }
 function renderList(){
   const tbody = document.getElementById('tbody-cot');
   const q = (document.getElementById('search').value||'').trim().toLowerCase();
+  const n = k => COTS.filter(c => segDe(c) === k).length;
+  const tabs = [['', 'Todas', COTS.length]].concat(SEGMENTOS.map(([k, l]) => [k, l, n(k)]).filter(([k, , x]) => k !== 'otro' || x));
+  if (SEG && !tabs.some(([k]) => k === SEG)) SEG = '';
+  const st = document.getElementById('seg-tabs');
+  if (st) st.innerHTML = tabs.map(([k, l, x]) => `<button class="${SEG === k ? 'on' : ''}" onclick="setSeg('${k}')">${l}</button>`).join('');
   const items = COTS
+    .filter(c => !SEG || segDe(c) === SEG)
     .filter(c => !q || [c.codigo,c.cliente,c.titulo,c.destino].join(' ').toLowerCase().includes(q))
     .sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
   if (!items.length){
-    tbody.innerHTML = `<tr><td colspan="9" class="table-empty">${COTS.length ? 'Ninguna cotización coincide con la búsqueda.' : 'Todavía no hay cotizaciones. Creá la primera con "+ Nueva cotización".'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="table-empty">${COTS.length ? (SEG && !q ? 'No hay cotizaciones en este segmento.' : 'Ninguna cotización coincide con la búsqueda.') : 'Todavía no hay cotizaciones. Creá la primera con "+ Nueva cotización".'}</td></tr>`;
     return;
   }
   tbody.innerHTML = items.map(c => {
