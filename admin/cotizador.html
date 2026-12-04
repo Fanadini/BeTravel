@@ -1227,7 +1227,7 @@ function habNombre(h){ return (h.tipo === 'Otra' ? 'Habitación' : h.tipo) + (St
 const SEGMENTOS = [['corp', 'Corporativo'], ['grup', 'Grupos'], ['vac', 'Vacacional'], ['otro', 'Sin segmento']];
 function segDe(c){ if (c.vacacional) return 'vac'; const p = String(c.codigo || '').trim().toLowerCase(); return p.startsWith('corp') ? 'corp' : p.startsWith('grup') ? 'grup' : p.startsWith('vac') ? 'vac' : 'otro'; }
 let SEG = (() => { try { return localStorage.getItem('bt_cot_seg') || ''; } catch (e) { return ''; } })();
-function setSeg(v){ SEG = v; try { localStorage.setItem('bt_cot_seg', v); } catch (e) {} renderList(); }
+function setSegmento(v){ SEG = v; try { localStorage.setItem('bt_cot_seg', v); } catch (e) {} renderList(); }
 // Filtros del listado: segmento (arriba), estado y quién la creó. Se recuerdan en el navegador.
 const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
 const LSset = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -1236,7 +1236,13 @@ function setEst(v){ EST = v; LSset('bt_cot_est', v); renderList(); }
 function setCreador(v){ CREADOR = v; LSset('bt_cot_creador', v); renderList(); }
 const pasaEst = c => EST === 'activas' ? (c.estado === 'borrador' || c.estado === 'enviada' || !c.estado) : EST === 'aceptadas' ? c.estado === 'aceptada' : EST === 'perdidas' ? c.estado === 'rechazada' : true;
 let NOMBRES_USU = {};
-function nombreCreador(email, fallback){ const k = String(email || '').toLowerCase(); return NOMBRES_USU[k] || (k && k === String(CURRENT_USER.email || '').toLowerCase() ? CURRENT_USER.nombre : '') || fallback || email || '—'; }
+function nombreCrudo(email, fallback){ const k = String(email || '').toLowerCase(); return NOMBRES_USU[k] || (k && k === String(CURRENT_USER.email || '').toLowerCase() ? CURRENT_USER.nombre : '') || fallback || email || '—'; }
+// Un mismo usuario con nombre corto y largo (Facu / Facundo) se muestra y filtra como uno solo, con el nombre más largo
+function nombreCreador(email, fallback){
+  const n = String(nombreCrudo(email, fallback)).trim(), nl = n.toLowerCase();
+  const todos = COTS.map(c => String(nombreCrudo(c.creadoPor, c.creadoPorNombre)).trim()).concat(Object.values(NOMBRES_USU));
+  return todos.filter(x => x.toLowerCase().startsWith(nl) && x.length > n.length).sort((a, b) => b.length - a.length)[0] || n;
+}
 const diasDesde = ms => ms ? Math.floor((Date.now() - ms) / 864e5) : null;
 function seguimiento(c){
   const hoy = todayISO(), vh = c.validezHasta, dv = vh ? Math.round((parseISO(vh) - parseISO(hoy)) / 864e5) : null;
@@ -1258,7 +1264,7 @@ function renderList(){
   const tabs = [['', 'Todas', COTS.length]].concat(SEGMENTOS.map(([k, l]) => [k, l, n(k)]).filter(([k, , x]) => k !== 'otro' || x));
   if (SEG && !tabs.some(([k]) => k === SEG)) SEG = '';
   const st = document.getElementById('seg-tabs');
-  if (st) st.innerHTML = tabs.map(([k, l]) => `<button class="${SEG === k ? 'on' : ''}" onclick="setSeg('${k}')">${l}</button>`).join('');
+  if (st) st.innerHTML = tabs.map(([k, l]) => `<button class="${SEG === k ? 'on' : ''}" onclick="setSegmento('${k}')">${l}</button>`).join('');
   const et = document.getElementById('est-tabs');
   if (et) et.innerHTML = [['activas', 'Activas'], ['aceptadas', 'Aceptadas'], ['perdidas', 'Perdidas'], ['', 'Todas']].map(([k, l]) => `<button class="${EST === k ? 'on' : ''}" onclick="setEst('${k}')">${l}</button>`).join('');
   const delSeg = COTS.filter(c => !SEG || segDe(c) === SEG);
@@ -1271,12 +1277,12 @@ function renderList(){
   }
   // Creada por
   const fc = document.getElementById('f-creador');
-  if (fc){ const ems = [...new Set(COTS.map(c => String(c.creadoPor || '').toLowerCase()).filter(Boolean))];
-    if (CREADOR && !ems.includes(CREADOR)) CREADOR = '';
-    fc.innerHTML = `<option value="">Creada por: todos</option>` + ems.map(e => `<option value="${escHtml(e)}" ${CREADOR === e ? 'selected' : ''}>${escHtml(nombreCreador(e, (COTS.find(c => String(c.creadoPor || '').toLowerCase() === e) || {}).creadoPorNombre))}</option>`).join(''); }
+  if (fc){ const noms = [...new Set(COTS.map(c => nombreCreador(c.creadoPor, c.creadoPorNombre)).filter(x => x && x !== '—'))].sort((a, b) => a.localeCompare(b, 'es'));
+    if (CREADOR && !noms.includes(CREADOR)) CREADOR = '';
+    fc.innerHTML = `<option value="">Creada por: todos</option>` + noms.map(nm => `<option value="${escHtml(nm)}" ${CREADOR === nm ? 'selected' : ''}>${escHtml(nm)}</option>`).join(''); }
   const items = delSeg
     .filter(pasaEst)
-    .filter(c => !CREADOR || String(c.creadoPor || '').toLowerCase() === CREADOR)
+    .filter(c => !CREADOR || nombreCreador(c.creadoPor, c.creadoPorNombre) === CREADOR)
     .filter(c => !q || [c.codigo,c.cliente,c.titulo,c.destino].join(' ').toLowerCase().includes(q))
     .sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
   const cards = document.getElementById('cards-cot');
