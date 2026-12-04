@@ -4182,20 +4182,31 @@ function vacCardHTML(c){
     <div class="grid g2"><div><label class="fl">Destino (título)</label><input class="fi" value="${escHtml(v.titulo || '')}" placeholder="${escHtml(c.destino || 'Destino')}" oninput="setVac('titulo',this.value)"></div>
     <div><label class="fl">Texto del total</label><input class="fi" value="${escHtml(v.base || '')}" placeholder="Habitación doble" oninput="setVac('base',this.value)"></div></div>
     <div class="grid g2" style="margin-top:8px"><div><label class="fl">Personas (para el precio por persona)</label><input class="fi" type="number" min="1" value="${escHtml(v.personas || '')}" placeholder="${num(c.pasajeros) || 2}" oninput="setVac('personas',this.value)"></div><div></div></div>
-    <div class="side-btns" style="margin-top:12px;flex-direction:row;flex-wrap:wrap"><button class="new-btn" onclick="abrirVac('pdf')">Descargar PDF</button><button class="new-btn outline" onclick="abrirVac('jpg')">Descargar JPG</button></div>`;
+    <div class="side-btns" style="margin-top:12px;flex-direction:row;flex-wrap:wrap"><button class="new-btn" onclick="abrirVac('ver')">Vista previa</button><button class="new-btn outline" onclick="abrirVac('pdf')">Descargar PDF</button><button class="new-btn outline" onclick="abrirVac('jpg')">Descargar JPG</button></div>`;
 }
 function setVac(k, val){ editing.data.vac = Object.assign({}, editing.data.vac, { [k]: val }); markDirty(); }
 function vacHoteles(c){ return srvActivos(c); }   // todos los servicios activos (hoteles, aéreos, traslados…)
+// Detalle de vuelos para la tarjeta vacacional: por tramo (ida/vuelta) fecha, aerolínea, cada vuelo con horarios, escalas y equipaje
+function vacVuelosHTML(s){
+  const v = normVuelos(s.vuelos); if (!v) return '';
+  const leg = (l, et) => { const inf = infoLeg(l); if (!inf) return '';
+    const cab = [et, fechaCortaCap(inf.a.salida), l.aerolinea, paradasTexto(inf.paradas), inf.dur != null ? fmtDur(inf.dur) : ''].filter(Boolean).join(' · ');
+    const segs = inf.sg.map(x => `<div class="vvs"><b>${escHtml(x.origen || '')}</b> ${horaDe(x.salida)} → <b>${escHtml(x.destino || '')}</b> ${horaDe(x.llegada)}${parseLocal(x.llegada) && parseLocal(x.salida) && parseLocal(x.llegada).d !== parseLocal(x.salida).d ? ' (+1)' : ''}${x.vuelo ? ` <span>· ${escHtml(x.vuelo)}</span>` : ''}${x.clase ? ` <span>· ${escHtml(x.clase)}</span>` : ''}</div>`).join('');
+    const esc = inf.escalas.filter(e => e.min != null).map(e => `Escala en ${escHtml(e.ciudad || e.en || '')} ${fmtDur(e.min)}`).join(' · ');
+    return `<div class="vvl"><div class="vvh">${escHtml(cab)}</div>${segs}${esc ? `<div class="vve">${esc}</div>` : ''}${l.equipaje ? `<div class="vve">Equipaje: ${escHtml(l.equipaje)}</div>` : ''}</div>`; };
+  return `<div class="vv">${leg(v.ida, 'Ida')}${leg(v.vuelta, 'Vuelta')}</div>`;
+}
 function vacHTML(c){
   const m = c.moneda || 'USD', v = c.vac || {}, MES = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
   const fe = x => { const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x || ''); return d ? { d: +d[3], m: MES[+d[2] - 1] } : null; };
-  const rango = s => { const a = fe(s.checkIn), b = fe(s.checkOut); if (!a) return ''; if (!b) return `${a.d} ${a.m}`; return a.m === b.m ? `${a.d} – ${b.d} ${b.m}` : `${a.d} ${a.m} – ${b.d} ${b.m}`; };
+  const deVuelo = (s, k) => { const v = normVuelos(s.vuelos), inf = v && infoLeg(k === 'a' ? v.ida : (v.vuelta || v.ida)); const x = inf && (k === 'a' ? inf.a.salida : inf.z.llegada); return x ? String(x).slice(0, 10) : ''; };
+  const rango = s => { const a = fe(s.checkIn || deVuelo(s, 'a')), b = fe(s.checkOut || (s.checkIn ? '' : deVuelo(s, 'z'))); if (!a) return ''; if (!b) return `${a.d} ${a.m}`; return a.m === b.m ? `${a.d} – ${b.d} ${b.m}` : `${a.d} ${a.m} – ${b.d} ${b.m}`; };
   const noches = s => { if (s.tipo !== 'Hotel') return 0; if (s.checkIn && s.checkOut){ const n = Math.round((new Date(s.checkOut) - new Date(s.checkIn)) / 864e5); if (n > 0) return n; } return num(s.noches) || 0; };
   const precio = s => { const cv = convertir(num(s.precio), s.moneda || m, m, c.tipoCambio); return cv.ok ? cv.value : 0; };
   const sim = m === 'USD' ? 'US$' : '$', ent = n => sim + ' ' + Math.round(n).toLocaleString('de-DE'), dec = n => sim + ' ' + n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hs = vacHoteles(c), total = hs.reduce((a, s) => a + precio(s), 0), pers = num(v.personas) || num(c.pasajeros) || 2;
   const filas = hs.map(s => { const n = noches(s), det = String(s.detalle || '').trim().replace(/\n+/g, ' · ');
-    return `<div class="vh"><div class="vn">${n ? `<b>${n}</b><span>${n === 1 ? 'noche' : 'noches'}</span>` : s.tipo !== 'Hotel' ? `<em>${escHtml(s.tipo || 'Servicio')}</em>` : ''}</div><div class="vi">${rango(s) ? `<div class="vf">${rango(s)}</div>` : ''}<div class="vt">${escHtml(s.concepto || 'Hotel')}</div>${det ? `<div class="vd">${escHtml(det)}</div>` : ''}${s.pagoTxt ? `<div class="vp">Pago: ${escHtml(s.pagoTxt)}</div>` : ''}</div><div class="vm">${ent(precio(s))}</div></div>`; }).join('');
+    return `<div class="vh"><div class="vn">${n ? `<b>${n}</b><span>${n === 1 ? 'noche' : 'noches'}</span>` : s.tipo !== 'Hotel' ? `<em>${escHtml(s.tipo || 'Servicio')}</em>` : ''}</div><div class="vi">${rango(s) ? `<div class="vf">${rango(s)}</div>` : ''}<div class="vt">${escHtml(s.concepto || 'Hotel')}</div>${det ? `<div class="vd">${escHtml(det)}</div>` : ''}${vacVuelosHTML(s)}${s.pagoTxt ? `<div class="vp">Pago: ${escHtml(s.pagoTxt)}</div>` : ''}</div><div class="vm">${ent(precio(s))}</div></div>`; }).join('');
   return `<div id="vac-card"><div class="vhd"><div class="vb">Be<i>•</i>Travel</div><div class="vtit">${escHtml(v.titulo || c.destino || 'Destino')}</div>
     <svg class="vsol" viewBox="0 0 140 70" aria-hidden="true"><path d="M40 52a30 30 0 0 1 60 0z" fill="#C79A55"/><path d="M28 52a42 42 0 0 1 84 0" fill="none" stroke="#C79A55" stroke-width="1.6"/><path d="M2 56c14-6 22 6 36 0s22-6 36 0 22 6 36 0 18-4 28 0" fill="none" stroke="#E6E1D8" stroke-width="1.6"/></svg></div>
     <div class="vbody">${filas || '<div class="vd">Sin servicios activos.</div>'}
@@ -4208,6 +4219,8 @@ const VAC_CSS = `@import url('https://fonts.googleapis.com/css2?family=Fraunces:
 .vtit{font-family:Fraunces,serif;font-size:52px;line-height:1.05;max-width:420px}.vsol{position:absolute;right:46px;top:110px;width:140px}
 .vbody{padding:34px 48px 24px}.vh{display:grid;grid-template-columns:88px 1fr auto;gap:0 12px;padding:20px 0;border-bottom:1px solid rgba(43,43,43,.15)}.vh:nth-last-child(2){border-bottom:0}
 .vn b{display:block;font-family:Fraunces,serif;font-weight:400;font-size:34px;color:#0F3D3E;line-height:1}.vn span{font-family:Fraunces,serif;font-size:13px;color:#0F3D3E}
+.vv{margin-top:6px;display:flex;flex-direction:column;gap:8px}.vvl{border-left:2px solid #C79A55;padding-left:10px}.vvh{font-size:11px;font-weight:600;color:#0F3D3E;margin-bottom:2px}
+.vvs{font-size:12.5px;line-height:1.5}.vvs b{font-weight:600;color:#0F3D3E}.vvs span{color:rgba(43,43,43,.6)}.vve{font-size:11px;color:rgba(43,43,43,.65)}
 .vn em{font-family:Fraunces,serif;font-style:normal;font-size:15px;color:#0F3D3E;display:block;padding-top:6px}
 .vf{font-size:10px;letter-spacing:1.2px;color:rgba(43,43,43,.6);margin-bottom:4px}.vt{font-family:Fraunces,serif;font-weight:600;font-size:20px;color:#0F3D3E;line-height:1.3;margin-bottom:4px}
 .vd{font-size:12.5px;line-height:1.45}.vp{font-size:11.5px;font-weight:600;margin-top:4px}.vm{font-weight:600;font-size:15px;color:#0F3D3E;white-space:nowrap}
@@ -4220,12 +4233,12 @@ function abrirVac(modo){
   const w = window.open('', '_blank'); if (!w){ alert('El navegador bloqueó la ventana. Permití las ventanas emergentes para este sitio.'); return; }
   const nombre = ('Cotizacion_' + (c.vac && c.vac.titulo || c.destino || c.codigo || 'vacacional')).replace(/[^\w\-]+/g, '_');
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(nombre)}</title><style>${VAC_CSS}</style></head><body>
-    <div class="bar"><button onclick="print()">Descargar PDF</button><button id="bj">Descargar JPG</button></div>${vacHTML(c)}
+    <div class="bar">${modo === 'ver' ? '<span style="color:#E6E1D8;font:500 13px Inter,sans-serif;align-self:center;margin-right:6px">Vista previa</span>' : ''}<button onclick="print()">Descargar PDF</button><button id="bj">Descargar JPG</button></div>${vacHTML(c)}
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
     <script>
       async function jpg(){ await document.fonts.ready; const cv = await html2canvas(document.getElementById('vac-card'), { scale: 2, backgroundColor: '#E6E1D8' }); const a = document.createElement('a'); a.download = ${JSON.stringify(nombre)} + '.jpg'; a.href = cv.toDataURL('image/jpeg', 0.92); a.click(); }
       document.getElementById('bj').onclick = jpg;
-      window.addEventListener('load', () => { document.fonts.ready.then(() => { ${modo === 'pdf' ? 'setTimeout(print, 300)' : "setTimeout(jpg, 300)"}; }); });
+      window.addEventListener('load', () => { document.fonts.ready.then(() => { ${modo === 'pdf' ? 'setTimeout(print, 300)' : modo === 'jpg' ? 'setTimeout(jpg, 300)' : ''}; }); });
     <\/script></body></html>`);
   w.document.close();
 }
