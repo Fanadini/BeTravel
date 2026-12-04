@@ -247,6 +247,21 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 /* Resumen lateral */
 .side{position:sticky;top:12px;align-self:start}
 .seg-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.cot-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.cot-filtros .seg-tabs{margin:0}.est-tabs button{font-size:12px;padding:5px 12px}
+#f-creador{font:13px Inter,sans-serif;padding:6px 10px;border-radius:8px;border:1px solid var(--beige-d,#d5cec3);background:#fff;margin-left:auto}
+.cot-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px}
+.cot-kpis .ck{background:#fff;border-radius:12px;padding:10px 14px}.ck span{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:rgba(43,43,43,.5)}.ck b{display:block;font-size:18px;color:var(--teal,#0F3D3E);font-variant-numeric:tabular-nums}.ck small{font-size:11px;color:rgba(43,43,43,.55)}
+.seg-alerta{color:#9b2c2c;font-weight:600}.seg-warn{color:#8a5a00;font-weight:600}
+.acc-rap{white-space:nowrap;opacity:0;transition:opacity .15s}.data-table tr:hover .acc-rap{opacity:1}
+.acc-rap button,.acc-rap select{font:500 11px Inter,sans-serif;padding:3px 8px;border-radius:6px;border:1px solid var(--beige-d,#d5cec3);background:#fff;color:var(--teal,#0F3D3E);cursor:pointer;margin-left:4px}
+.nueva-menu{position:relative}.nueva-menu>summary{list-style:none;cursor:pointer}.nueva-menu>summary::-webkit-details-marker{display:none}
+.nueva-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(15,61,62,.18);padding:6px;display:flex;flex-direction:column;min-width:180px}
+.nueva-pop button{font:500 13px Inter,sans-serif;text-align:left;padding:9px 12px;border:0;background:none;border-radius:6px;cursor:pointer;color:var(--dark,#2B2B2B)}.nueva-pop button:hover{background:rgba(15,61,62,.06)}
+.cards-cot{display:none}
+@media(max-width:700px){.table-scroll{display:none}.cards-cot{display:block}#f-creador{margin-left:0}
+  .cot-card{background:#fff;border-radius:12px;padding:12px 14px;margin:0 0 8px;cursor:pointer}.cc-t{display:flex;justify-content:space-between;gap:8px;color:var(--teal,#0F3D3E)}.cc-s{font-size:12.5px;color:rgba(43,43,43,.75);margin:2px 0 6px}
+  .cc-f{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;color:rgba(43,43,43,.6)}.cc-g{font-size:11.5px;margin-top:4px}
+  .est-tabs{flex-wrap:nowrap;overflow-x:auto}.cot-kpis{grid-template-columns:1fr 1fr}}
 .seg-tabs button{font:500 13px Inter,sans-serif;padding:7px 14px;border-radius:99px;border:1px solid var(--beige-d,#d5cec3);background:#fff;color:var(--dark,#2B2B2B);cursor:pointer}
 .seg-tabs button span{color:rgba(43,43,43,.45);margin-left:4px;font-variant-numeric:tabular-nums}
 .seg-tabs button.on{background:var(--teal,#0F3D3E);border-color:var(--teal,#0F3D3E);color:#fff}.seg-tabs button.on span{color:rgba(255,255,255,.7)}
@@ -567,12 +582,16 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <input class="search" id="search" placeholder="Buscar por cliente, destino o código…" oninput="renderList()">
         <button class="new-btn outline solo-admin" style="display:none" onclick="cambiarPrefijo()" title="Solo admin">Prefijo de códigos</button>
-        <button class="new-btn" onclick="nuevaCotizacion()">+ Nueva cotización</button>
+        <details class="nueva-menu"><summary class="new-btn">+ Nueva cotización</summary><div class="nueva-pop">
+          <button onclick="nuevaCotizacion('corp')">Corporativo</button><button onclick="nuevaCotizacion('grup')">Grupos</button><button onclick="nuevaCotizacion('vac')">Vacacional</button></div></details>
       </div>
     </div>
     <div class="seg-tabs" id="seg-tabs"></div>
+    <div class="cot-kpis" id="cot-kpis"></div>
+    <div class="cot-filtros"><div class="seg-tabs est-tabs" id="est-tabs"></div><select id="f-creador" onchange="setCreador(this.value)" class="no-solo-cot"></select></div>
+    <div id="cards-cot" class="cards-cot"></div>
     <div class="table-scroll"><table class="data-table">
-      <thead><tr><th>Código</th><th>Cliente</th><th>Propuesta</th><th>Fechas</th><th>Pax</th><th>Total</th><th>Estado</th><th>Actualizada</th><th class="no-solo-cot">Creada por</th></tr></thead>
+      <thead><tr><th>Código</th><th>Cliente</th><th>Propuesta</th><th>Fechas</th><th>Pax</th><th>Total</th><th>Estado</th><th>Seguimiento</th><th>Actualizada</th><th class="no-solo-cot">Creada por</th><th></th></tr></thead>
       <tbody id="tbody-cot"></tbody>
     </table></div>
   </div>
@@ -1209,6 +1228,29 @@ const SEGMENTOS = [['corp', 'Corporativo'], ['grup', 'Grupos'], ['vac', 'Vacacio
 function segDe(c){ if (c.vacacional) return 'vac'; const p = String(c.codigo || '').trim().toLowerCase(); return p.startsWith('corp') ? 'corp' : p.startsWith('grup') ? 'grup' : p.startsWith('vac') ? 'vac' : 'otro'; }
 let SEG = (() => { try { return localStorage.getItem('bt_cot_seg') || ''; } catch (e) { return ''; } })();
 function setSeg(v){ SEG = v; try { localStorage.setItem('bt_cot_seg', v); } catch (e) {} renderList(); }
+// Filtros del listado: segmento (arriba), estado y quién la creó. Se recuerdan en el navegador.
+const LS = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
+const LSset = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let EST = LS('bt_cot_est', 'activas'), CREADOR = LS('bt_cot_creador', '');
+function setEst(v){ EST = v; LSset('bt_cot_est', v); renderList(); }
+function setCreador(v){ CREADOR = v; LSset('bt_cot_creador', v); renderList(); }
+const pasaEst = c => EST === 'activas' ? (c.estado === 'borrador' || c.estado === 'enviada' || !c.estado) : EST === 'aceptadas' ? c.estado === 'aceptada' : EST === 'perdidas' ? c.estado === 'rechazada' : true;
+let NOMBRES_USU = {};
+function nombreCreador(email, fallback){ const k = String(email || '').toLowerCase(); return NOMBRES_USU[k] || (k && k === String(CURRENT_USER.email || '').toLowerCase() ? CURRENT_USER.nombre : '') || fallback || email || '—'; }
+const diasDesde = ms => ms ? Math.floor((Date.now() - ms) / 864e5) : null;
+function seguimiento(c){
+  const hoy = todayISO(), vh = c.validezHasta, dv = vh ? Math.round((parseISO(vh) - parseISO(hoy)) / 864e5) : null;
+  if (c.estado === 'enviada'){
+    const d = diasDesde(c.estadoDesde || c.updatedAt), txt = d == null ? 'Enviada' : d === 0 ? 'Enviada hoy' : `Enviada hace ${d} día${d === 1 ? '' : 's'}`;
+    if (dv != null && dv < 0) return { t: txt + ' · vencida', cls: 'seg-alerta' };
+    if (dv != null && dv <= 7) return { t: txt + ` · vence en ${dv} día${dv === 1 ? '' : 's'}`, cls: 'seg-warn' };
+    return { t: txt, cls: d != null && d > 14 ? 'seg-alerta' : '' };
+  }
+  if (!c.estado || c.estado === 'borrador'){ const d = diasDesde(c.updatedAt); return { t: 'Sin enviar' + (d != null ? ` · editada hace ${d} día${d === 1 ? '' : 's'}` : ''), cls: 'muted' }; }
+  return { t: '—', cls: 'muted' };
+}
+function montoCot(c){ const tops = totalesPorOpcion(c), t = tops.reduce((a, x) => x.t.precio < a.precio ? x.t : a, tops[0].t); return { t, desde: tops.length > 1 }; }
+function sumaMon(lista){ const m = {}; lista.forEach(c => { const mo = c.moneda || 'USD'; m[mo] = (m[mo] || 0) + (montoCot(c).t.precio || 0); }); return Object.keys(m).map(k => fmtMoney(m[k], k)).join(' · ') || '—'; }
 function renderList(){
   const tbody = document.getElementById('tbody-cot');
   const q = (document.getElementById('search').value||'').trim().toLowerCase();
@@ -1216,31 +1258,64 @@ function renderList(){
   const tabs = [['', 'Todas', COTS.length]].concat(SEGMENTOS.map(([k, l]) => [k, l, n(k)]).filter(([k, , x]) => k !== 'otro' || x));
   if (SEG && !tabs.some(([k]) => k === SEG)) SEG = '';
   const st = document.getElementById('seg-tabs');
-  if (st) st.innerHTML = tabs.map(([k, l, x]) => `<button class="${SEG === k ? 'on' : ''}" onclick="setSeg('${k}')">${l}</button>`).join('');
-  const items = COTS
-    .filter(c => !SEG || segDe(c) === SEG)
+  if (st) st.innerHTML = tabs.map(([k, l]) => `<button class="${SEG === k ? 'on' : ''}" onclick="setSeg('${k}')">${l}</button>`).join('');
+  const et = document.getElementById('est-tabs');
+  if (et) et.innerHTML = [['activas', 'Activas'], ['aceptadas', 'Aceptadas'], ['perdidas', 'Perdidas'], ['', 'Todas']].map(([k, l]) => `<button class="${EST === k ? 'on' : ''}" onclick="setEst('${k}')">${l}</button>`).join('');
+  const delSeg = COTS.filter(c => !SEG || segDe(c) === SEG);
+  // Resumen del segmento (no depende del filtro de estado ni de la búsqueda)
+  const kp = document.getElementById('cot-kpis');
+  if (kp){
+    const bo = delSeg.filter(c => !c.estado || c.estado === 'borrador'), en = delSeg.filter(c => c.estado === 'enviada'), ac = delSeg.filter(c => c.estado === 'aceptada'), re = delSeg.filter(c => c.estado === 'rechazada');
+    const cerr = en.length + ac.length + re.length, k = (l, v, sub) => `<div class="ck"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
+    kp.innerHTML = k('En borrador', bo.length, sumaMon(bo)) + k('Enviadas', en.length, sumaMon(en)) + k('Aceptadas', ac.length, sumaMon(ac)) + k('Conversión', cerr ? Math.round(ac.length / cerr * 100) + '%' : '—', 'aceptadas sobre enviadas y cerradas');
+  }
+  // Creada por
+  const fc = document.getElementById('f-creador');
+  if (fc){ const ems = [...new Set(COTS.map(c => String(c.creadoPor || '').toLowerCase()).filter(Boolean))];
+    if (CREADOR && !ems.includes(CREADOR)) CREADOR = '';
+    fc.innerHTML = `<option value="">Creada por: todos</option>` + ems.map(e => `<option value="${escHtml(e)}" ${CREADOR === e ? 'selected' : ''}>${escHtml(nombreCreador(e, (COTS.find(c => String(c.creadoPor || '').toLowerCase() === e) || {}).creadoPorNombre))}</option>`).join(''); }
+  const items = delSeg
+    .filter(pasaEst)
+    .filter(c => !CREADOR || String(c.creadoPor || '').toLowerCase() === CREADOR)
     .filter(c => !q || [c.codigo,c.cliente,c.titulo,c.destino].join(' ').toLowerCase().includes(q))
     .sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
+  const cards = document.getElementById('cards-cot');
   if (!items.length){
-    tbody.innerHTML = `<tr><td colspan="9" class="table-empty">${COTS.length ? (SEG && !q ? 'No hay cotizaciones en este segmento.' : 'Ninguna cotización coincide con la búsqueda.') : 'Todavía no hay cotizaciones. Creá la primera con "+ Nueva cotización".'}</td></tr>`;
+    const msg = COTS.length ? 'Ninguna cotización coincide con los filtros.' : 'Todavía no hay cotizaciones. Creá la primera con "+ Nueva cotización".';
+    tbody.innerHTML = `<tr><td colspan="11" class="table-empty">${msg}</td></tr>`; if (cards) cards.innerHTML = `<div class="table-empty">${msg}</div>`;
     return;
   }
+  const estadoBadges = c => `<span class="badge estado-${escHtml(c.estado)}">${escHtml(ESTADOS_COT[c.estado]||c.estado)}</span>${c.reservaId ? '<span class="badge reserva">En reserva</span>' : ''}`;
   tbody.innerHTML = items.map(c => {
-    const tops = totalesPorOpcion(c);
-    const t = tops.reduce((a, x) => x.t.precio < a.precio ? x.t : a, tops[0].t);
-    const usd = c.moneda==='USD' ? 'usd' : '';
+    const { t, desde } = montoCot(c), usd = c.moneda==='USD' ? 'usd' : '', sg = seguimiento(c);
     return `<tr onclick="abrirCotizacion('${c.id}')">
       <td><b>${escHtml(c.codigo||'—')}</b></td>
       <td>${escHtml(c.cliente||'—')}</td>
       <td>${escHtml(c.titulo||c.destino||'—')}</td>
-      <td>${c.fechaInicio ? fmtDateShort(c.fechaInicio) : '—'}${c.fechaFin ? ' – '+fmtDateShort(c.fechaFin) : ''}</td>
+      <td data-sort="${escHtml(c.fechaInicio || '9999')}">${c.fechaInicio ? fmtDateShort(c.fechaInicio) : '—'}${c.fechaFin ? ' – '+fmtDateShort(c.fechaFin) : ''}</td>
       <td>${t.pax ? fmtNum(t.pax) : '—'}</td>
-      <td><span class="money ${usd}">${tops.length > 1 ? 'desde ' : ''}${fmtMoney(t.precio, c.moneda)}</span></td>
-      <td><span class="badge estado-${escHtml(c.estado)}">${escHtml(ESTADOS_COT[c.estado]||c.estado)}</span>${c.reservaId ? '<span class="badge reserva">En reserva</span>' : ''}</td>
-      <td class="muted">${c.updatedAt ? new Date(c.updatedAt).toLocaleDateString('es-AR') : ''}</td>
-      <td class="muted no-solo-cot" ${CURRENT_USER.rol === 'cotizador' ? 'style="display:none"' : ''}>${escHtml(c.creadoPorNombre || c.creadoPor || '—')}</td>
+      <td data-sort="${Number(t.precio) || 0}"><span class="money ${usd}">${desde ? 'desde ' : ''}${fmtMoney(t.precio, c.moneda)}</span></td>
+      <td>${estadoBadges(c)}</td>
+      <td class="${sg.cls}">${escHtml(sg.t)}</td>
+      <td class="muted" data-sort="${c.updatedAt || 0}">${c.updatedAt ? new Date(c.updatedAt).toLocaleDateString('es-AR') : ''}</td>
+      <td class="muted no-solo-cot" ${CURRENT_USER.rol === 'cotizador' ? 'style="display:none"' : ''}>${escHtml(nombreCreador(c.creadoPor, c.creadoPorNombre))}</td>
+      <td class="acc-rap" onclick="event.stopPropagation()"><button onclick="rapVista('${c.id}')">Vista previa</button><button onclick="rapDuplicar('${c.id}')">Duplicar</button><select onchange="rapEstado('${c.id}',this.value)" title="Cambiar estado">${Object.keys(ESTADOS_COT).map(k => `<option value="${k}" ${k === c.estado ? 'selected' : ''}>${ESTADOS_COT[k]}</option>`).join('')}</select></td>
     </tr>`;
   }).join('');
+  if (cards) cards.innerHTML = items.map(c => { const { t, desde } = montoCot(c), sg = seguimiento(c);
+    return `<div class="cot-card" onclick="abrirCotizacion('${c.id}')"><div class="cc-t"><b>${escHtml(c.codigo||'—')}</b><b>${desde ? 'desde ' : ''}${fmtMoney(t.precio, c.moneda)}</b></div>
+      <div class="cc-s">${escHtml(c.cliente||'—')} · ${escHtml(c.titulo||c.destino||'')}</div>
+      <div class="cc-f"><span>${c.fechaInicio ? fmtDateShort(c.fechaInicio) + (c.fechaFin ? ' – ' + fmtDateShort(c.fechaFin) : '') : 'Sin fechas'}${t.pax ? ' · ' + fmtNum(t.pax) + ' pax' : ''}</span><span>${estadoBadges(c)}</span></div>
+      ${sg.t !== '—' ? `<div class="cc-g ${sg.cls}">${escHtml(sg.t)}</div>` : ''}</div>`; }).join('');
+}
+// Acciones rápidas desde el listado
+function rapVista(id){ abrirCotizacion(id); setTimeout(() => abrirDeck(false), 50); }
+function rapDuplicar(id){ abrirCotizacion(id); setTimeout(() => duplicarCotizacion(), 50); }
+function rapEstado(id, v){
+  const c = COTS.find(x => x.id === id); if (!c) return;
+  const up = { estado: v, estadoDesde: Date.now(), updatedAt: Date.now(), updatedBy: CURRENT_USER.email };
+  Object.assign(c, up); renderList();
+  COT_REF.child(id).update(up).catch(handleWriteError);
 }
 
 // ── CÓDIGOS (el prefijo y el código de cada cotización los cambia un admin) ──
@@ -1250,6 +1325,8 @@ function aplicarRol(){
   AdminNav.setUser({ rol: CURRENT_USER.rol, nombre: CURRENT_USER.nombre, grupos: CURRENT_USER.grupos });
   document.querySelectorAll('.solo-admin').forEach(el => { el.style.display = CURRENT_USER.rol === 'admin' ? '' : 'none'; });
   document.querySelectorAll('.no-solo-cot').forEach(el => { el.style.display = CURRENT_USER.rol === 'cotizador' ? 'none' : ''; });
+  // Nombre actual de cada cuenta (para "Creada por"; si no se puede leer, queda el guardado en la cotización)
+  if (CURRENT_USER.rol !== 'cotizador') META_USUARIOS_REF.once('value').then(sn => { const v = sn.val() || {}; NOMBRES_USU = {}; Object.keys(v).forEach(k => { const u = v[k] || {}, em = String(u.email || k.replace(/,/g, '.')).toLowerCase(); if (u.nombre) NOMBRES_USU[em] = u.nombre; }); renderList(); }, () => {});
 }
 function codigoEnUso(codigo, exceptoId){
   const k = codigo.trim().toLowerCase();
@@ -1291,11 +1368,21 @@ function cambiarPrefijo(){
   }).catch(handleWriteError);
 }
 
-function nuevaCotizacion(){
+// Código por segmento: prefijo (Corp / Grup / Vac) y el número siguiente de ese segmento (Corp 04, Vac 03)
+const PREF_SEG = { corp: 'Corp', grup: 'Grup', vac: 'Vac' };
+function codigoSegmento(seg){
+  const pre = PREF_SEG[seg], re = new RegExp('^' + pre + '\s*(\d+)', 'i');
+  let n = 0; COTS.forEach(c => { const m = re.exec(String(c.codigo || '').trim()); if (m) n = Math.max(n, +m[1]); });
+  let cod; do { n++; cod = pre + ' ' + String(n).padStart(2, '0'); } while (codigoEnUso(cod));
+  return cod;
+}
+function nuevaCotizacion(seg){
+  document.querySelectorAll('.nueva-menu[open]').forEach(d => d.removeAttribute('open'));
   META_COT_COUNTER_REF.transaction(cur => (Number(cur)||0) + 1).then(res => {
     if (!res.committed) throw new Error('No se pudo asignar el código');
     const data = blankCotizacion();
-    data.codigo = codigoNuevo(res.snapshot.val());
+    data.codigo = PREF_SEG[seg] ? codigoSegmento(seg) : codigoNuevo(res.snapshot.val());
+    if (seg === 'vac') data.vacacional = true;
     data.creadoPorEmail = miContacto();
     const ref = COT_REF.push();
     return ref.set(data).then(() => {
@@ -1421,7 +1508,7 @@ function renderEditor(){
       <div class="side">
         <div class="card">
           <h3>Estado</h3>
-          <select class="fsel" onchange="setCampo('estado',this.value);renderList()">${selOpts(Object.keys(ESTADOS_COT),Object.values(ESTADOS_COT),c.estado)}</select>
+          <select class="fsel" onchange="setCampo('estadoDesde',Date.now());setCampo('estado',this.value);renderList()">${selOpts(Object.keys(ESTADOS_COT),Object.values(ESTADOS_COT),c.estado)}</select>
           ${c.reservaId ? `<p class="card-hint" style="margin:10px 0 0">Ya convertida en reserva.</p>` : ''}
           <label class="check-row" style="margin:10px 0 0"><input type="checkbox" ${c.vacacional ? 'checked' : ''} onchange="setCampo('vacacional',this.checked);renderEditor()"> Cotización vacacional</label>
         </div>
