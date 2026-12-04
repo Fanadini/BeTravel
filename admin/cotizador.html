@@ -4013,9 +4013,13 @@ function flyerDefaults(c){
     incluye, nota: '',
   };
 }
+// La sección del flyer arranca plegada; se recuerda en este navegador si se dejó abierta
+let FLYER_ABIERTO = (() => { try { return localStorage.getItem('bt_flyer_abierto') === '1'; } catch (e) { return false; } })();
+function toggleFlyerCard(){ FLYER_ABIERTO = !FLYER_ABIERTO; try { localStorage.setItem('bt_flyer_abierto', FLYER_ABIERTO ? '1' : '0'); } catch (e) {} const k = document.getElementById('card-flyer'); if (k && editing) k.innerHTML = flyerCardHTML(editing.data); }
 function flyerCardHTML(c){
   const f = c.flyer || {}, d = flyerDefaults(c), ops = opcionesDe(c);
-  return `<h3>Flyer · precio por persona</h3>
+  if (!FLYER_ABIERTO) return `<h3 style="cursor:pointer;margin:0" onclick="toggleFlyerCard()" title="Desplegar"><span style="color:var(--teal);margin-right:6px">▸</span>Flyer · precio por persona</h3>`;
+  return `<h3 style="cursor:pointer" onclick="toggleFlyerCard()" title="Plegar"><span style="color:var(--teal);margin-right:6px">▾</span>Flyer · precio por persona</h3>
     <p class="card-hint">Arma una página A4. Primero muestra el valor del vuelo por persona (adulto, chico y bebé, según las tarifas del aéreo). Abajo, el valor por persona de cada tipo de habitación (SNGL, DBLE, TPL y CUAD) por toda la estadía: suma la habitación (÷ ocupantes) y la parte por persona de los demás servicios (por ejemplo Assist Card y traslados), que se aclaran como incluidos sin separar su precio. Con la "tarifa de menor" del hotel (columnas "Menor" de cada habitación) suma el valor del chico, el del bebé y un ejemplo de familia con vuelos; lo que paga cada tipo por el hotel y los demás servicios se define con "Se reparte entre" en cada servicio. Los campos vacíos usan el texto sugerido.</p>
     <div class="frow"><label class="fl">Título</label><input class="fi" value="${escHtml(f.titulo || '')}" placeholder="${escHtml(d.titulo)}" oninput="setFlyer('titulo',this.value)"></div>
     <div class="frow"><label class="fl">Subtítulo</label><input class="fi" value="${escHtml(f.subtitulo || '')}" placeholder="${escHtml(d.subtitulo)}" oninput="setFlyer('subtitulo',this.value)"></div>
