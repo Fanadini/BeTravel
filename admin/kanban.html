@@ -767,7 +767,7 @@ function stampAudit(p){
 function genId() { return 'custom_' + Date.now(); }
 
 // ── CONTACTOS MÚLTIPLES ───────────────────────────────────────────────────────
-// Estructura: p.contactos = [{nombre, cargo, email, linkedin}, ...]
+// Estructura: p.contactos = [{nombre, cargo, email, telefono, linkedin}, ...]
 // Retrocompatibilidad: si p.contacto (string viejo) existe, migrarlo
 
 function migrateContacto(p) {
@@ -821,6 +821,10 @@ function buildContactCard(c, i) {
         <span class="contact-field-label">Email</span>
         <input type="email" data-field="email" value="${escHtml(c.email||'')}" placeholder="nombre@empresa.com">
       </div>
+      <label class="contact-field">
+        <span class="contact-field-label">Teléfono / WhatsApp</span>
+        <input type="tel" data-field="telefono" value="${escHtml(c.telefono||'')}" autocomplete="tel">
+      </label>
       <div class="contact-field">
         <span class="contact-field-label">LinkedIn</span>
         <input type="text" data-field="linkedin" value="${escHtml(c.linkedin||'')}" placeholder="linkedin.com/in/...">
@@ -859,8 +863,8 @@ function readContactosFromPanel() {
   const result = [];
   cards.forEach(card => {
     const get = f => card.querySelector(`[data-field="${f}"]`)?.value?.trim() || '';
-    const c = { nombre: get('nombre'), cargo: get('cargo'), email: get('email'), linkedin: get('linkedin') };
-    if (c.nombre || c.cargo || c.email || c.linkedin) result.push(c);
+    const c = { nombre: get('nombre'), cargo: get('cargo'), email: get('email'), telefono: get('telefono'), linkedin: get('linkedin') };
+    if (c.nombre || c.cargo || c.email || c.telefono || c.linkedin) result.push(c);
   });
   return result;
 }
@@ -1152,7 +1156,7 @@ function applyFilters() {
 
   Object.values(S).forEach(p => {
     const matches =
-      (!q || p.name.toLowerCase().includes(q) || (p.sub||'').toLowerCase().includes(q) || (p.contacto||'').toLowerCase().includes(q) || (p.contactos||[]).some(c=>(c.nombre+c.cargo+c.email+c.linkedin).toLowerCase().includes(q))) &&
+      (!q || p.name.toLowerCase().includes(q) || (p.sub||'').toLowerCase().includes(q) || (p.contacto||'').toLowerCase().includes(q) || (p.contactos||[]).some(c=>[c.nombre, c.cargo, c.email, c.telefono, c.linkedin].join(' ').toLowerCase().includes(q))) &&
       (!hasSegF || filterSegs.has(p.seg)) &&
       (!hasPriF || filterPris.has(p.pri)) &&
       (!hasColF || filterCols.has(p.col));

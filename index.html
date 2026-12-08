@@ -80,7 +80,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="favicon-512.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -89,7 +89,7 @@
 
 <nav>
   <a href="/" class="nav-brand">Be<span>•</span>Travel</a>
-  <ul class="nav-links">
+  <ul class="nav-links" id="nav-links">
     <li><a href="#quienes">Quiénes somos</a></li>
     <li class="nav-dropdown">
       <a href="/#unidades">Servicios</a>
@@ -111,7 +111,7 @@
     <li><a href="#como">Cómo trabajamos</a></li>
     <li><a href="#contacto" class="nav-cta">Consultar</a></li>
   </ul>
-  <div class="nav-toggle" aria-label="Menú"><span></span><span></span><span></span></div>
+  <button type="button" class="nav-toggle" aria-label="Menú" aria-controls="nav-links" aria-expanded="false"><span></span><span></span><span></span></button>
 </nav>
 
 <section class="hero" id="inicio">
@@ -205,35 +205,35 @@
     </div>
     <div class="contact-form">
       <div class="form-header"><h3>Inicia una consulta</h3><p>Completa los datos para que podamos contactarte y armar una propuesta adecuada a tu objetivo.</p></div>
-      <form id="contacto-form">
+      <form id="contacto-form" action="https://formspree.io/f/xredoyja" method="post">
         <div class="form-row">
-          <div class="form-group"><label class="form-label">Nombre <span class="required">*</span></label><input type="text" name="nombre" class="form-input" placeholder="Tu nombre" required></div>
-          <div class="form-group"><label class="form-label">Empresa / Organización</label><input type="text" name="empresa" class="form-input" placeholder="Nombre de la empresa"></div>
+          <div class="form-group"><label class="form-label" for="contacto-nombre">Nombre <span class="required">*</span></label><input id="contacto-nombre" type="text" name="nombre" class="form-input" placeholder="Tu nombre" required></div>
+          <div class="form-group"><label class="form-label" for="contacto-empresa">Empresa / Organización</label><input id="contacto-empresa" type="text" name="empresa" class="form-input" placeholder="Nombre de la empresa"></div>
         </div>
         <div class="form-row">
-          <div class="form-group"><label class="form-label">Email <span class="required">*</span></label><input type="email" name="email" class="form-input" placeholder="correo@empresa.com" required></div>
-          <div class="form-group"><label class="form-label">Teléfono / WhatsApp</label><input type="tel" name="telefono" class="form-input" placeholder="+54 11 ...."></div>
+          <div class="form-group"><label class="form-label" for="contacto-email">Email <span class="required">*</span></label><input id="contacto-email" type="email" name="email" class="form-input" placeholder="correo@empresa.com" required></div>
+          <div class="form-group"><label class="form-label" for="contacto-telefono">Teléfono / WhatsApp</label><input id="contacto-telefono" type="tel" name="telefono" class="form-input" placeholder="+54 11 ...."></div>
         </div>
         <div class="form-group">
-          <label class="form-label">Tipo de programa <span class="required">*</span></label>
-          <select name="programa" class="form-select" required>
+          <label class="form-label" for="contacto-programa">Tipo de programa <span class="required">*</span></label>
+          <select id="contacto-programa" name="programa" class="form-select" required>
             <option value="" disabled selected>Seleccioná una opción</option>
-            <option>Be•Corporate · MICE — Viaje corporativo / congreso / incentivo</option>
-            <option>Be•Travel · Vacacional — Viaje vacacional premium</option>
-            <option>Be•Community — Viaje grupal de comunidad</option>
+            <option data-programa="corporativo">Be•Corporate · MICE — Viaje corporativo / congreso / incentivo</option>
+            <option data-programa="vacacional">Be•Travel · Vacacional — Viaje vacacional premium</option>
+            <option data-programa="comunidad">Be•Community — Viaje grupal de comunidad</option>
             <option>No estoy seguro aún</option>
           </select>
         </div>
         <div class="form-row">
-          <div class="form-group"><label class="form-label">Cantidad estimada de personas</label><select name="cantidad" class="form-select"><option value="" disabled selected>Tamaño del grupo</option><option>Menos de 10</option><option>10 – 30</option><option>31 – 60</option><option>Más de 60</option></select></div>
-          <div class="form-group"><label class="form-label">Fecha estimada de viaje</label><input type="text" name="fecha" class="form-input" placeholder="Ej: Junio 2025"></div>
+          <div class="form-group"><label class="form-label" for="contacto-cantidad">Cantidad estimada de personas</label><select id="contacto-cantidad" name="cantidad" class="form-select"><option value="" disabled selected>Tamaño del grupo</option><option>Menos de 10</option><option>10 – 30</option><option>31 – 60</option><option>Más de 60</option></select></div>
+          <div class="form-group"><label class="form-label" for="contacto-fecha">Fecha estimada de viaje</label><input id="contacto-fecha" type="text" name="fecha" class="form-input" placeholder="Ej.: junio del próximo año"></div>
         </div>
-        <div class="form-group"><label class="form-label">Destino o idea de destino</label><input type="text" name="destino" class="form-input" placeholder="Ej: Europa, Brasil, o aún sin definir"></div>
-        <div class="form-group"><label class="form-label">Objetivo del viaje</label><textarea name="objetivo" class="form-textarea" placeholder="Contanos brevemente qué querés lograr con este viaje. Esa información nos ayuda a diseñar una propuesta correcta."></textarea></div>
+        <div class="form-group"><label class="form-label" for="contacto-destino">Destino o idea de destino</label><input id="contacto-destino" type="text" name="destino" class="form-input" placeholder="Ej: Europa, Brasil, o aún sin definir"></div>
+        <div class="form-group"><label class="form-label" for="contacto-objetivo">Objetivo del viaje</label><textarea id="contacto-objetivo" name="objetivo" class="form-textarea" placeholder="Contanos brevemente qué querés lograr con este viaje. Esa información nos ayuda a diseñar una propuesta correcta."></textarea></div>
         <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off">
         <button type="submit" class="form-submit">Enviar consulta</button>
         <p class="form-note">Te respondemos dentro de las 24 horas hábiles. Sin catálogos, sin presión.</p>
-        <div id="form-status"></div>
+        <div id="form-status" role="status" aria-atomic="true"></div>
       </form>
     </div>
   </div>
@@ -307,10 +307,10 @@
   </div>
 </footer>
 
-<div class="modal-overlay" id="modal-overlay">
+<div class="modal-overlay" id="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="contacto-confirmacion">
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-icon"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
-    <h3>Consulta recibida</h3>
+    <h3 id="contacto-confirmacion">Consulta recibida</h3>
     <p>Gracias, <span id="modal-nombre"></span>. Recibimos tu consulta y te respondemos dentro de las <strong>24 horas hábiles</strong> con una propuesta concreta.</p>
     <button class="modal-close" onclick="closeModal()">Entendido</button>
   </div>
@@ -321,7 +321,7 @@
 <script>
   // Firebase se usa acá solo para volcar los leads del formulario directo al
   // pipeline del kanban (kanban/prospectos) — no hay login en esta página.
-  firebase.initializeApp({
+  window.firebase?.initializeApp({
     apiKey:"AIzaSyARJ-zVCszUxJ_Fs1UBBtMiQvjuDF98IYI",
     authDomain:"betravel-kanban.firebaseapp.com",
     databaseURL:"https://betravel-kanban-default-rtdb.firebaseio.com",
@@ -330,79 +330,74 @@
     messagingSenderId:"644328296494",
     appId:"1:644328296494:web:aec3842de80021159f8fbf",
   });
-  const kanbanProspectosRef = firebase.database().ref('kanban/prospectos');
+  const kanbanProspectosRef = window.firebase?.database?.().ref('kanban/prospectos');
 
-  // Best-effort: si esto falla (sin conexión, reglas, etc.) no debe romper el
-  // envío principal a Formspree, que es el canal garantizado.
-  function pushLeadToKanban(form) {
-    try {
-      if (form._gotcha && form._gotcha.value) return; // honeypot: probable bot
-      const nombre = form.nombre.value.trim();
-      const empresa = form.empresa.value.trim();
-      const email = form.email.value.trim();
-      const telefono = form.telefono.value.trim();
-      const programa = form.programa.value;
-      const notas = [
-        `Origen: formulario del sitio web.`,
-        form.cantidad.value ? `Personas: ${form.cantidad.value}.` : '',
-        form.fecha.value ? `Fecha estimada: ${form.fecha.value}.` : '',
-        form.destino.value ? `Destino: ${form.destino.value}.` : '',
-        form.objetivo.value ? `Objetivo: ${form.objetivo.value}` : '',
-      ].filter(Boolean).join(' ');
-      kanbanProspectosRef.push({
-        name: empresa || nombre,
-        sub: programa || '',
-        contactos: [{ nombre, cargo:'', email, linkedin:'' }],
-        contacto: nombre,
-        notas,
-        col: 0, seg: null, pri: null,
-        origen: 'sitio-web',
-      }).catch(err => console.error('No se pudo cargar el lead al kanban:', err));
-    } catch (err) {
-      console.error('No se pudo cargar el lead al kanban:', err);
-    }
+  async function pushLeadToKanban(form) {
+    if (!kanbanProspectosRef) throw new Error('Firebase no disponible');
+    const nombre = form.nombre.value.trim();
+    const empresa = form.empresa.value.trim();
+    const email = form.email.value.trim();
+    const telefono = form.telefono.value.trim();
+    const notas = [
+      'Origen: formulario del sitio web.',
+      form.cantidad.value ? `Personas: ${form.cantidad.value}.` : '',
+      form.fecha.value ? `Fecha estimada: ${form.fecha.value}.` : '',
+      form.destino.value ? `Destino: ${form.destino.value}.` : '',
+      form.objetivo.value ? `Objetivo: ${form.objetivo.value}` : '',
+    ].filter(Boolean).join(' ');
+    return kanbanProspectosRef.push({
+      name: empresa || nombre,
+      sub: form.programa.value,
+      contactos: [{ nombre, cargo:'', email, telefono, linkedin:'' }],
+      contacto: nombre,
+      notas,
+      col: 0, seg: null, pri: null,
+      origen: 'sitio-web',
+    });
   }
-
-  const toggle = document.querySelector('.nav-toggle');
-  const links = document.querySelector('.nav-links');
-  toggle.addEventListener('click', () => {
-    links.style.display = links.style.display === 'flex' ? 'none' : 'flex';
-    links.style.flexDirection = 'column';
-    links.style.position = 'absolute';
-    links.style.top = '60px';
-    links.style.left = '0';
-    links.style.right = '0';
-    links.style.background = 'rgba(230,225,216,0.97)';
-    links.style.padding = '24px 32px';
-    links.style.borderBottom = '1px solid rgba(15,61,62,0.15)';
-  });
 
   function closeModal() {
     document.getElementById("modal-overlay").classList.remove("active");
+    document.querySelector(".form-submit").focus();
   }
 
   document.addEventListener("DOMContentLoaded", function () {
     const form = document.getElementById("contacto-form");
     const statusDiv = document.getElementById("form-status");
     const submitBtn = form.querySelector('.form-submit');
+    const modal = document.getElementById('modal-overlay');
+    const programa = new URLSearchParams(location.search).get('programa');
+    const opcion = [...form.programa.options].find(opt => opt.dataset.programa === programa);
+    if (opcion) opcion.defaultSelected = opcion.selected = true;
+    modal.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closeModal();
+      if (event.key === 'Tab') event.preventDefault();
+    });
 
     form.addEventListener("submit", async function (e) {
       e.preventDefault();
       const nombre = form.nombre.value;
+      statusDiv.textContent = "";
       submitBtn.disabled = true;
       submitBtn.textContent = "Enviando...";
 
       try {
-        const res = await fetch("https://formspree.io/f/xredoyja", {
+        const res = await fetch(form.action, {
           method: "POST",
           body: new FormData(form),
           headers: { Accept: "application/json" }
         });
 
         if (res.ok) {
-          pushLeadToKanban(form);
+          if (!form.elements._gotcha.value){
+            pushLeadToKanban(form).catch(() => {
+              console.error('Consulta recibida por Formspree. Falló la copia al CRM.');
+              statusDiv.textContent = 'Recibimos tu consulta por correo.';
+            });
+          }
           document.getElementById("modal-nombre").textContent = nombre;
-          document.getElementById("modal-overlay").classList.add("active");
+          modal.classList.add("active");
+          modal.querySelector('.modal-close').focus();
           form.reset();
         } else {
           statusDiv.style.cssText = "margin-top:16px;padding:14px 16px;background:#fdf0e6;border-radius:2px;font-size:13px;color:#8a4a1a;font-family:Inter,sans-serif;";
@@ -418,5 +413,6 @@
     });
   });
 </script>
+<script src="/nav-publica.js"></script>
 </body>
 </html>

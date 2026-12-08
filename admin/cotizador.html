@@ -1236,12 +1236,10 @@ function setEst(v){ EST = v; LSset('bt_cot_est', v); renderList(); }
 function setCreador(v){ CREADOR = v; LSset('bt_cot_creador', v); renderList(); }
 const pasaEst = c => EST === 'activas' ? (c.estado === 'borrador' || c.estado === 'enviada' || !c.estado) : EST === 'aceptadas' ? c.estado === 'aceptada' : EST === 'perdidas' ? c.estado === 'rechazada' : true;
 let NOMBRES_USU = {};
-function nombreCrudo(email, fallback){ const k = String(email || '').toLowerCase(); return NOMBRES_USU[k] || (k && k === String(CURRENT_USER.email || '').toLowerCase() ? CURRENT_USER.nombre : '') || fallback || email || '—'; }
-// Un mismo usuario con nombre corto y largo (Facu / Facundo) se muestra y filtra como uno solo, con el nombre más largo
+function correoCreador(email){ return String(email || '').trim().toLowerCase(); }
 function nombreCreador(email, fallback){
-  const n = String(nombreCrudo(email, fallback)).trim(), nl = n.toLowerCase();
-  const todos = COTS.map(c => String(nombreCrudo(c.creadoPor, c.creadoPorNombre)).trim()).concat(Object.values(NOMBRES_USU));
-  return todos.filter(x => x.toLowerCase().startsWith(nl) && x.length > n.length).sort((a, b) => b.length - a.length)[0] || n;
+  const correo = correoCreador(email);
+  return NOMBRES_USU[correo] || (correo && correo === correoCreador(CURRENT_USER.email) ? CURRENT_USER.nombre : '') || fallback || correo || '—';
 }
 const diasDesde = ms => ms ? Math.floor((Date.now() - ms) / 864e5) : null;
 function seguimiento(c){
@@ -1277,12 +1275,29 @@ function renderList(){
   }
   // Creada por
   const fc = document.getElementById('f-creador');
-  if (fc){ const noms = [...new Set(COTS.map(c => nombreCreador(c.creadoPor, c.creadoPorNombre)).filter(x => x && x !== '—'))].sort((a, b) => a.localeCompare(b, 'es'));
-    if (CREADOR && !noms.includes(CREADOR)) CREADOR = '';
-    fc.innerHTML = `<option value="">Creada por: todos</option>` + noms.map(nm => `<option value="${escHtml(nm)}" ${CREADOR === nm ? 'selected' : ''}>${escHtml(nm)}</option>`).join(''); }
+  if (fc){
+    const autores = new Map();
+    COTS.forEach(c => {
+      const correo = correoCreador(c.creadoPor);
+      if (!correo) return;
+      const nombre = nombreCreador(correo, c.creadoPorNombre);
+      const anterior = autores.get(correo);
+      if (!anterior || anterior === correo || (nombre !== correo && nombre.length > anterior.length)){
+        autores.set(correo, nombre);
+      }
+    });
+    if (CREADOR && !autores.has(CREADOR)) CREADOR = '';
+    const repetidos = new Map();
+    for (const nombre of autores.values()) repetidos.set(nombre, (repetidos.get(nombre) || 0) + 1);
+    const opciones = [...autores].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+    fc.innerHTML = '<option value="">Creada por: todos</option>' + opciones.map(([correo, nombre]) => {
+      const etiqueta = repetidos.get(nombre) > 1 ? `${nombre} (${correo})` : nombre;
+      return `<option value="${escHtml(correo)}" ${CREADOR === correo ? 'selected' : ''}>${escHtml(etiqueta)}</option>`;
+    }).join('');
+  }
   const items = delSeg
     .filter(pasaEst)
-    .filter(c => !CREADOR || nombreCreador(c.creadoPor, c.creadoPorNombre) === CREADOR)
+    .filter(c => !CREADOR || correoCreador(c.creadoPor) === CREADOR)
     .filter(c => !q || [c.codigo,c.cliente,c.titulo,c.destino].join(' ').toLowerCase().includes(q))
     .sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
   const cards = document.getElementById('cards-cot');

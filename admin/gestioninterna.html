@@ -558,7 +558,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
   <div class="panel-pleg" id="reserva-pleg"><span>Tarjetas de la reserva:</span><a onclick="plegarTodoReserva(true)">Plegar todo</a> · <a onclick="plegarTodoReserva(false)">Desplegar todo</a></div>
   <div class="panel-body" id="reserva-panel-body"></div>
   <div class="panel-footer">
-    <button class="save-btn" onclick="saveReserva()">Guardar</button>
+    <button class="save-btn" id="reserva-save-btn" onclick="saveReserva()">Guardar</button>
     <button class="delete-btn" id="reserva-delete-btn" onclick="deleteReserva()" style="display:none">Eliminar reserva</button>
     <div class="panel-save-msg" id="panel-save-msg"></div>
   </div>
@@ -2436,6 +2436,14 @@ function extractCodigoNum(codigo){
   return m ? parseInt(m[1],10) : 0;
 }
 
+function incrementarContadorReservas(minimo, cantidad){
+  return META_CODIGO_REF.transaction(n => Math.max(Number(n) || 0, minimo) + cantidad)
+    .then(({ committed, snapshot }) => {
+      if (!committed) throw new Error('No se pudo actualizar el contador de reservas.');
+      return snapshot.val();
+    });
+}
+
 function migrateReservasLegacy(){
   if (migrationRan) return;
   migrationRan = true;
@@ -2443,11 +2451,6 @@ function migrateReservasLegacy(){
 
   const sinCodigo = STATE.reservas.filter(r => !r.codigo).sort((a,b) => a.id.localeCompare(b.id));
   const maxExisting = STATE.reservas.reduce((m,r) => Math.max(m, extractCodigoNum(r.codigo)), 0);
-  let nextNum = Math.max(META.codigoCounter||0, maxExisting);
-  sinCodigo.forEach(r => {
-    nextNum += 1;
-    updates[r.id + '/codigo'] = 'BeT' + nextNum;
-  });
 
   STATE.reservas.forEach(r => {
     if (ESTADO_MIGRATION_MAP[r.estado]) updates[r.id + '/estado'] = ESTADO_MIGRATION_MAP[r.estado];
@@ -2496,8 +2499,13 @@ function migrateReservasLegacy(){
   if (Object.keys(updates).length) {
     REFS.reservas.update(updates).catch(err => console.error('Error en migración de reservas:', err));
   }
-  if (nextNum !== (META.codigoCounter || 0)) {
-    META_CODIGO_REF.set(nextNum);
+  if (sinCodigo.length) {
+    incrementarContadorReservas(maxExisting, sinCodigo.length).then(ultimo =>
+      Promise.all(sinCodigo.map((r, i) => REFS.reservas.child(r.id).transaction(actual => {
+        if (!actual || actual.codigo) return actual;
+        return { ...actual, codigo: 'BeT' + (ultimo - sinCodigo.length + i + 1) };
+      }, undefined, false)))
+    ).catch(err => console.error('Error asignando códigos a reservas anteriores:', err));
   }
 }
 
@@ -2546,6 +2554,7 @@ function openReserva(id){
   document.getElementById('panel-title').textContent = id ? 'Editar reserva' : 'Nueva reserva';
   document.getElementById('reserva-delete-btn').style.display = id ? 'block' : 'none';
   document.getElementById('panel-save-msg').textContent = '';
+  document.getElementById('reserva-save-btn').disabled = false;
   loadGrupoPax(reservaCtx.data.grupoId);
   renderReservaPanel();
   document.getElementById('reserva-panel-overlay').classList.add('open');
@@ -3342,10 +3351,15 @@ function toggleServicioChip(btn){
   saveReserva();
 }
 
-function saveReserva(){
+async function saveReserva(){
   if (!document.getElementById('r-cliente')) return; // el panel no está abierto
   const servicios = [...document.querySelectorAll('.servicio-chip.on')].map(el => el.dataset.servicio);
-  const id = reservaCtx.id;
+  const ctx = reservaCtx;
+  if (ctx.guardando){
+    ctx.guardarDeNuevo = true;
+    return;
+  }
+  const id = ctx.id;
   // No autoguardar una reserva nueva todavía sin datos mínimos (evita crear registros vacíos).
   if (!id && !gv('r-cliente') && !gv('r-concepto')) return;
   const val = {
@@ -3458,52 +3472,76 @@ function saveReserva(){
   // Orden de cada lista = orden de las tarjetas en pantalla (se cambia arrastrando)
   ['pagos','reparto','costos','cotizado','facturacion','comprobantes'].forEach(k => Object.values(val[k]).forEach((o, i) => { o.orden = i; }));
 
-  const finishSave = () => {
-    const ref = id ? REFS.reservas.child(id) : REFS.reservas.push();
-    ref.set(val).then(() => {
-      const newId = id || ref.key;
-      const wasNew = !id;
-      reservaCtx = { id:newId, data: toEditable(val) };
-      newRowMappings.forEach(({row,rid}) => { row.dataset.rowId = rid; });
-      if (wasNew){
-        document.getElementById('panel-title').textContent = 'Editar reserva';
-        document.getElementById('reserva-delete-btn').style.display = 'block';
-        const codigoEl = document.getElementById('r-codigo');
-        if (codigoEl) codigoEl.value = val.codigo;
-      }
-      const msg = document.getElementById('panel-save-msg');
-      if (msg){ msg.textContent = 'Guardado ✓'; setTimeout(()=>{ if (msg) msg.textContent=''; }, 2000); }
-      renderLastEdit();
-    }).catch(err => { console.error(err); alert('Error al guardar. Revisá tu conexión o los permisos de la base.'); });
-  };
-
-  // Reserva existente con el campo vacío: si la base ya le asignó código (p. ej.
-  // la migración BeT# corrió con el panel abierto), se conserva en vez de borrarlo.
   if (id && !val.codigo){
     const actual = STATE.reservas.find(r => r.id === id);
-    if (actual && actual.codigo){
-      val.codigo = actual.codigo;
-      const codigoEl = document.getElementById('r-codigo');
-      if (codigoEl) codigoEl.value = val.codigo;
+    if (actual?.codigo) val.codigo = actual.codigo;
+  }
+  if (val.codigo && val.codigo !== ctx.data.codigo){
+    const dup = STATE.reservas.find(r => r.id !== id && r.codigo === val.codigo);
+    if (dup){
+      alert(`El código "${val.codigo}" ya lo usa la reserva de ${dup.cliente || 'otro cliente'}.`);
+      return;
     }
   }
-  if (!id && !val.codigo){
-    const maxExisting = STATE.reservas.reduce((m,r) => Math.max(m, extractCodigoNum(r.codigo)), 0);
-    const nextNum = Math.max(META.codigoCounter||0, maxExisting) + 1;
-    val.codigo = 'BeT' + nextNum;
-    META_CODIGO_REF.set(nextNum).then(finishSave).catch(err => { console.error(err); alert('Error al asignar el código interno. Intentá de nuevo.'); });
-  } else if (val.codigo) {
-    const dup = STATE.reservas.find(r => r.id!==id && r.codigo===val.codigo);
-    if (dup && !confirm(`El código "${val.codigo}" ya lo usa la reserva de ${dup.cliente||'otro cliente'}. ¿Guardar igual?`)) return;
-    finishSave();
-  } else {
-    finishSave();
+
+  const saveBtn = document.getElementById('reserva-save-btn');
+  const necesitaCodigo = !id && !val.codigo;
+  const ref = id ? REFS.reservas.child(id) : REFS.reservas.push();
+  ctx.guardando = true;
+  saveBtn.disabled = true;
+  try {
+    const maxExisting = STATE.reservas.reduce((m, r) => Math.max(m, extractCodigoNum(r.codigo)), 0);
+    if (necesitaCodigo){
+      val.codigo = 'BeT' + await incrementarContadorReservas(maxExisting, 1);
+    } else {
+      const codigoNum = extractCodigoNum(val.codigo);
+      if (codigoNum > Math.max(META.codigoCounter, maxExisting)){
+        await incrementarContadorReservas(codigoNum, 0);
+      }
+    }
+    if (id && !val.codigo){
+      const { committed, snapshot } = await ref.transaction(actual => {
+        if (!actual) return actual;
+        return { ...val, codigo: actual.codigo || '' };
+      }, undefined, false);
+      if (!committed || !snapshot.exists()) throw new Error('La reserva ya no existe.');
+      val.codigo = snapshot.child('codigo').val() || '';
+    } else {
+      await ref.set(val);
+    }
+    ctx.id = ref.key;
+    ctx.data = toEditable(val);
+    if (reservaCtx !== ctx) return;
+    newRowMappings.forEach(({row,rid}) => { row.dataset.rowId = rid; });
+    if (!id){
+      document.getElementById('panel-title').textContent = 'Editar reserva';
+      document.getElementById('reserva-delete-btn').style.display = 'block';
+    }
+    const codigoEl = document.getElementById('r-codigo');
+    if (codigoEl && !codigoEl.value.trim()) codigoEl.value = val.codigo;
+    const msg = document.getElementById('panel-save-msg');
+    msg.textContent = 'Guardado ✓';
+    setTimeout(() => { if (reservaCtx === ctx && !ctx.guardando) msg.textContent = ''; }, 2000);
+    renderLastEdit();
+  } catch (err){
+    console.error(err);
+    ctx.guardarDeNuevo = false;
+    alert('Error al guardar. Revisá tu conexión o los permisos de la base.');
+  } finally {
+    ctx.guardando = false;
+    if (reservaCtx === ctx){
+      saveBtn.disabled = false;
+      if (ctx.guardarDeNuevo){
+        ctx.guardarDeNuevo = false;
+        if (document.getElementById('reserva-panel').classList.contains('open')) saveReserva();
+      }
+    }
   }
 }
 function gv(id){ const el = document.getElementById(id); return el ? el.value.trim() : ''; }
 
 function deleteReserva(){
-  if (!reservaCtx.id) return;
+  if (!reservaCtx.id || reservaCtx.guardando) return;
   if (!confirm('¿Eliminar esta reserva y todos sus datos? No se puede deshacer.')) return;
   REFS.reservas.child(reservaCtx.id).remove();
   closeReserva();
