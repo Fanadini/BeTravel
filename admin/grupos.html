@@ -505,7 +505,7 @@ function pagosPorPasajero(gid){
       const a = {}; let resto = total, abiertos = ks.slice();
       // Por cuotas: primero completa la cuota 1 de cada pasajero marcado (en orden alfabético, a todos los que alcance);
       // lo que sobra adelanta la cuota siguiente de todos en forma proporcional a lo que debe cada uno, y así sucesivamente.
-      const cuotasG = planCuotas(g), ordenAlf = respuestasOrdenadas(g).map(([id]) => id).filter(id => ks.includes(id) && isFinite(need[id]));
+      const cuotasG = planCuotas(g), ordenAlf = ordenarRespuestas(resps).map(([id]) => id).filter(id => ks.includes(id) && isFinite(need[id]));
       if (cuotasG.length && ordenAlf.length){
         const totK = {}, acumK = {};
         ordenAlf.forEach(id => { const t = aPagar(g, id, resps[id], ref, asg).total; totK[id] = t; let ac = 0; acumK[id] = repartirCuotas(t, cuotasG).map(v => (ac += v)); });
@@ -553,7 +553,7 @@ function nuevoGrupo(){
   GRUPOS_REF.child(gid + '/meta').set({ nombre, activo:true, creado: Date.now(), creadoPor: CURRENT_USER.email, form: limpiarForm(window.FORM_DEFAULT) })
     .then(() => { IDX_REF.child(gid).set({ nombre }).catch(() => {}); abrirGrupo(gid); }, handleWriteError);
 }
-function abrirGrupo(gid){ GID_ABIERTO = gid; TAB = 'res'; DRAFT_GID = null; FILTRO = { q:'', vinc:'', hab:'', ped:'', pago:'', medio:'', tipo:'', saldo:'', sel:'', cub:'', aer:'', ast:'' }; SEL_LABEL = ''; HAB_TIPO = ''; HAB_Q = ''; HAB_CAMA = ''; HAB_EST = ''; HAB_CAT = ''; PLAN_MEDIO = ''; PLAN_VISTA = 'pax'; PLAN_CUB = ''; PLAN_SEL = { modo:'pax', pax:new Set(), hab:new Set() }; PLAN_SALDO = 'con'; COLAPSADAS.clear(); render(); }
+function abrirGrupo(gid){ GID_ABIERTO = gid; TAB = 'res'; DRAFT_GID = null; FILTRO = { ...FILTRO_VACIO }; SEL_LABEL = ''; HAB_TIPO = ''; HAB_Q = ''; HAB_CAMA = ''; HAB_EST = ''; HAB_CAT = ''; PLAN_MEDIO = ''; PLAN_VISTA = 'pax'; PLAN_CUB = ''; PLAN_SEL = { modo:'pax', pax:new Set(), hab:new Set() }; PLAN_SALDO = 'con'; COLAPSADAS.clear(); render(); }
 function volverLista(){ GID_ABIERTO = null; render(); }
 function setTab(t){ if (TAB === 'form' && t !== 'form' && DIRTY && !confirm('Hay cambios sin guardar en el formulario. ¿Salir igualmente?')) return; TAB = t; FORM_RENDER = true; render(); }
 function setActivo(v){ GRUPOS_REF.child(GID_ABIERTO + '/meta/activo').set(v).catch(handleWriteError); }
@@ -585,11 +585,34 @@ function eliminarGrupo(){
 function borrarRespuesta(rid){
   const g = GRUPOS[GID_ABIERTO]; const r = g.respuestas[rid];
   if (!confirm(`Eliminar la respuesta de ${r.nombre} ${r.apellido}?`)) return;
-  const up = {}; up[`${GID_ABIERTO}/respuestas/${rid}`] = null; up[`${GID_ABIERTO}/vinculos/${rid}`] = null;
+  const up = { [`${GID_ABIERTO}/pendientesConfirmacion/${rid}`]: null }; up[`${GID_ABIERTO}/respuestas/${rid}`] = null; up[`${GID_ABIERTO}/vinculos/${rid}`] = null;
   Object.entries(g.vinculos || {}).forEach(([a, b]) => { if (b === rid) up[`${GID_ABIERTO}/vinculos/${a}`] = null; });
   Object.entries(g.habitaciones || {}).forEach(([hid, h]) => { if (h.pasajeros && h.pasajeros[rid]) up[`${GID_ABIERTO}/habitaciones/${hid}/pasajeros/${rid}`] = null; });
   GRUPOS_REF.update(up).catch(handleWriteError);
   cerrarModal();
+}
+
+async function cambiarConfirmacion(rid, pendiente, boton){
+  const gid = GID_ABIERTO, g = GRUPOS[gid];
+  if (!g || !(g.respuestas || {})[rid]) return;
+  const up = { [`pendientesConfirmacion/${rid}`]: pendiente ? true : null };
+  if (pendiente){
+    if (habitacionDe(g, rid) && !confirm('Este pasajero quedará pendiente y se liberará su lugar en la habitación. ¿Continuar?')) return;
+    Object.entries(g.habitaciones || {}).forEach(([hid, h]) => {
+      if (h.pasajeros && h.pasajeros[rid]) up[`habitaciones/${hid}/pasajeros/${rid}`] = null;
+    });
+  }
+  boton.disabled = true;
+  try {
+    await GRUPOS_REF.child(gid).update(up);
+    if (GID_ABIERTO === gid){
+      cerrarModal();
+      irA('resp', pendiente ? { confirmacion:'pendiente' } : {});
+    }
+  } catch (err) {
+    boton.disabled = false;
+    handleWriteError(err);
+  }
 }
 
 // ── VÍNCULOS ENTRE PASAJEROS ───────────────────────────────────────────────
@@ -679,9 +702,9 @@ function camaHab(h, resps){
   return h.cama || camaDeOcupantes(Object.keys(h.pasajeros || {}).filter(x => resps[x]), resps);
 }
 // Habitaciones guardadas: el orden (y el número) lo define el campo "orden"; las que no lo tienen van al final, en el orden en que se crearon.
-function listaHab(g){ const sav = g.habitaciones || {}; return Object.keys(sav).length ? Object.entries(sav).map((e, i) => [e, i]).sort((a, b) => ((a[0][1].orden != null ? Number(a[0][1].orden) : 1e9) - (b[0][1].orden != null ? Number(b[0][1].orden) : 1e9)) || a[1] - b[1]).map(x => x[0]) : sugerirHabitaciones(g.respuestas || {}).map((h, i) => ['s' + i, h]); }
+function listaHab(g){ const sav = g.habitaciones || {}; return Object.keys(sav).length ? Object.entries(sav).map((e, i) => [e, i]).sort((a, b) => ((a[0][1].orden != null ? Number(a[0][1].orden) : 1e9) - (b[0][1].orden != null ? Number(b[0][1].orden) : 1e9)) || a[1] - b[1]).map(x => x[0]) : sugerirHabitaciones(respuestasActivas(g)).map((h, i) => ['s' + i, h]); }
 function asignaciones(g){   // rid -> { n, h, hid }
-  const resps = g.respuestas || {}, m = {};
+  const resps = respuestasActivas(g), m = {};
   listaHab(g).forEach(([hid, h], i) => Object.keys(h.pasajeros || {}).forEach(rid => { if (resps[rid]) m[rid] = { n: i + 1, h, hid }; }));
   return m;
 }
@@ -756,13 +779,23 @@ function renderLista(){
   const ids = Object.keys(GRUPOS).filter(id => GRUPOS[id].meta).sort((a, b) => (GRUPOS[b].meta.creado || 0) - (GRUPOS[a].meta.creado || 0));
   const el = document.getElementById('lista-grupos');
   if (!ids.length){ el.innerHTML = '<div class="vacio">Todavía no hay grupos. Creá uno con "+ Nuevo grupo" y compartí el link con los pasajeros.</div>'; return; }
-  el.innerHTML = '<table><thead><tr><th>Grupo</th><th>Respuestas</th><th>Invitados</th><th>Estado</th></tr></thead><tbody>' + ids.map(id => {
-    const g = GRUPOS[id], n = Object.keys(g.respuestas || {}).length, inv = g.meta.invitados ? Object.keys(g.meta.invitados).length : 0;
+  el.innerHTML = '<table><thead><tr><th>Grupo</th><th>Pasajeros activos</th><th>Invitados</th><th>Estado</th></tr></thead><tbody>' + ids.map(id => {
+    const g = GRUPOS[id], n = Object.keys(respuestasActivas(g)).length, inv = g.meta.invitados ? Object.keys(g.meta.invitados).length : 0;
     return `<tr class="fila" onclick="abrirGrupo('${esc(id)}')"><td><strong>${esc(g.meta.nombre)}</strong></td><td>${n}</td><td>${inv || '—'}</td><td><span class="pill ${g.meta.activo ? 'ok' : 'warn'}">${g.meta.activo ? 'Abierto' : 'Cerrado'}</span></td></tr>`;
   }).join('') + '</tbody></table>';
 }
-function respuestasOrdenadas(g){
-  return Object.entries(g.respuestas || {}).sort((a, b) => `${a[1].apellido} ${a[1].nombre}`.localeCompare(`${b[1].apellido} ${b[1].nombre}`, 'es'));
+function estaPendiente(g, rid){ return (g.pendientesConfirmacion || {})[rid] === true; }
+function respuestasActivas(g){
+  const respuestas = g.respuestas || {};
+  if (!g.pendientesConfirmacion) return respuestas;
+  return Object.fromEntries(Object.entries(respuestas).filter(([rid]) => !estaPendiente(g, rid)));
+}
+function respuestasPendientes(g){
+  return ordenarRespuestas(g.respuestas || {}).filter(([rid]) => estaPendiente(g, rid));
+}
+function respuestasOrdenadas(g){ return ordenarRespuestas(respuestasActivas(g)); }
+function ordenarRespuestas(respuestas){
+  return Object.entries(respuestas).sort((a, b) => `${a[1].apellido} ${a[1].nombre}`.localeCompare(`${b[1].apellido} ${b[1].nombre}`, 'es'));
 }
 function habitacionDe(g, rid){
   for (const [hid, h] of Object.entries(g.habitaciones || {})) if (h.pasajeros && h.pasajeros[rid]) return { hid, h };
@@ -816,7 +849,7 @@ function precioHotel(hotel, tipo, adultos){
 }
 function aPagar(g, rid, r, ref, asg){
   const p = g.meta.precios || {}, c = (g.cobros || {})[rid] || {}, t = tipoPax(g, rid, r, ref).t;
-  const hab = asg[rid] ? asg[rid].h.tipo : (r.tipoHabitacion || ''), habEstimada = !asg[rid] && !!hab, resps = g.respuestas || {};
+  const hab = asg[rid] ? asg[rid].h.tipo : (r.tipoHabitacion || ''), habEstimada = !asg[rid] && !!hab, resps = respuestasActivas(g);
   // adultos que ocupan la habitación asignada (si todavía no tiene, se toma el precio de la menor cantidad cargada)
   const adultos = asg[rid] ? Object.keys(asg[rid].h.pasajeros || {}).filter(x => resps[x] && tipoPax(g, x, resps[x], ref).t === 'ADT').length : 0;
   const ho = precioHotel(p.hotel, hab, adultos);
@@ -862,7 +895,7 @@ function planSelRids(g){
 }
 const planSelTxt = () => { const a = PLAN_SEL.pax.size, b = PLAN_SEL.hab.size; return !a && !b ? 'Todos los pasajeros' : [a ? a + ' persona' + (a === 1 ? '' : 's') : '', b ? b + (b === 1 ? ' habitación' : ' habitaciones') : ''].filter(Boolean).join(' + '); };
 function planSelPopHtml(g){
-  const resps = g.respuestas || {}, md = PLAN_SEL.modo;
+  const resps = respuestasActivas(g), md = PLAN_SEL.modo;
   const lista = md === 'hab'
     ? listaHab(g).map(([, h], i) => { const ids = Object.keys(h.pasajeros || {}).filter(x => resps[x]); return `<label data-n="${i + 1}"><input type="checkbox" value="${i + 1}" ${PLAN_SEL.hab.has(String(i + 1)) ? 'checked' : ''} onchange="planSelToggle(this,'hab')"> <span style="overflow-wrap:anywhere"><strong>Hab. ${i + 1} · ${esc(h.tipo)}</strong>${ids.length ? ' · ' + ids.map(x => esc(resps[x].apellido + ', ' + resps[x].nombre)).join(' / ') : ''}</span></label>`; }).join('')
     : respuestasOrdenadas(g).map(([rid, r]) => `<label><input type="checkbox" value="${esc(rid)}" ${PLAN_SEL.pax.has(rid) ? 'checked' : ''} onchange="planSelToggle(this,'pax')"> <span>${esc(r.apellido)}, ${esc(r.nombre)}</span></label>`).join('');
@@ -884,7 +917,7 @@ function setPlanCub(v){ PLAN_CUB = v; verPlanPagos(); }
 function setPlanVista(v){ PLAN_VISTA = v; verPlanPagos(); }
 function setPlanMedio(v){ PLAN_MEDIO = v; verPlanPagos(); }
 function calcPlan(g){
-  const resps = g.respuestas || {}, ref = refViaje(g), asg = asignaciones(g), cuotas = planCuotas(g), mon = (g.meta.precios || {}).moneda || 'USD';
+  const resps = respuestasActivas(g), ref = refViaje(g), asg = asignaciones(g), cuotas = planCuotas(g), mon = (g.meta.precios || {}).moneda || 'USD';
   const qPago = preguntasPago(g), pp = PLAN_MEDIO && PLAN_MEDIO[0] === 'p' ? pagosPorPasajero(GID_ABIERTO) : {};
   const pasa = (rid, r) => !PLAN_MEDIO || (PLAN_MEDIO[0] === 'f' ? eleccionPago(r, qPago).includes(PLAN_MEDIO.slice(2)) : mediosRegistrados(pp, rid).includes(PLAN_MEDIO.slice(2)));
   const cubDe = rid => !!((g.cobros || {})[rid] || {}).cubierto, sel = planSelRids(g);
@@ -1041,7 +1074,7 @@ function compromisosTablaHtml(provs, hoy){
     }).join('')}</tbody></table>`;
 }
 function reporteCuentaHtml(g){
-  const resps = g.respuestas || {}, ref = refViaje(g), asg = asignaciones(g), mon = (g.meta.precios || {}).moneda || 'USD', m = x => moneyG(x, mon);
+  const resps = respuestasActivas(g), ref = refViaje(g), asg = asignaciones(g), mon = (g.meta.precios || {}).moneda || 'USD', m = x => moneyG(x, mon);
   const conSaldo = veSaldo(), pp = conSaldo ? pagosPorPasajero(GID_ABIERTO) : {}, hoy = hoyISO();
   const filas = respuestasOrdenadas(g).map(([rid, r]) => ({ rid, r, c: cobroDe(g, rid, r, ref, asg, pp) }));
   const tot = filas.reduce((a, f) => ({ total: a.total + f.c.total, pagado: a.pagado + f.c.pagado }), { total: 0, pagado: 0 }), saldo = tot.total - tot.pagado;
@@ -1238,8 +1271,8 @@ function cobroFichaHtml(rid, r){
       <input type="text" placeholder="Motivo del ajuste" value="${esc(c.nota || '')}" style="flex:1;min-width:180px" onchange="setCobro('${esc(rid)}','nota',this.value.trim())"></div></div>`;
 }
 let SEL_LABEL = '';
-let FILTRO = { q:'', vinc:'', hab:'', ped:'', pago:'', medio:'', tipo:'', saldo:'', sel:'', cub:'', aer:'', ast:'' };
-const FILTRO_VACIO = { q:'', vinc:'', hab:'', ped:'', pago:'', medio:'', tipo:'', saldo:'', sel:'', cub:'', aer:'', ast:'' };
+const FILTRO_VACIO = { confirmacion:'', q:'', vinc:'', hab:'', ped:'', pago:'', medio:'', tipo:'', saldo:'', sel:'', cub:'', aer:'', ast:'' };
+let FILTRO = { ...FILTRO_VACIO };
 const nFiltros = () => Object.values(FILTRO).filter(v => v !== '' && v != null).length;
 function pintarBotonFiltros(){
   const b = document.getElementById('btn-limpiar'); if (!b) return;
@@ -1265,7 +1298,7 @@ function setHabFiltro(inp){
 document.addEventListener('click', e => { document.querySelectorAll('details.hab-filtro[open]').forEach(d => { if (!e.composedPath().includes(d)) d.open = false; }); });
 function limpiarHabFiltro(btn){ const d = btn.closest('details'); d.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = false; }); d.querySelector('summary').textContent = resumenHabFiltro(''); setFiltro('hab', ''); }
 function tablaResp(g){
-  const resps = g.respuestas || {}, asg = asignaciones(g), qt = tokens(FILTRO.q);
+  const resps = respuestasActivas(g), asg = asignaciones(g), qt = tokens(FILTRO.q);
   const conPagos = hayPagos(GID_ABIERTO), pp = conPagos ? pagosPorPasajero(GID_ABIERTO) : {};
   const qPago = preguntasPago(g), conMedio = qPago.length > 0 || (conPagos && Object.values(pp).some(o => o.pagos.some(x => x.p.medio)));
   const ref = refViaje(g), conCobros = tieneCobros(g), conSaldo = conCobros && veSaldo(), cob = {};
@@ -1353,7 +1386,7 @@ function comparteCon(rid, otro){
   GRUPOS_REF.child(`${GID_ABIERTO}/respuestas/${rid}`).update({ comparte: 'Sí', compartiCon: nombreDe(o).slice(0, 120), compartiConId: otro }).catch(handleWriteError);
 }
 function listaWarnings(g){
-  const resps = g.respuestas || {}, ids = Object.keys(resps), W = [], nm = id => esc(nombreDe(resps[id])), q = x => esc(String(x).replace(/'/g, "\\'"));
+  const resps = respuestasActivas(g), ids = Object.keys(resps), W = [], nm = id => esc(nombreDe(resps[id])), q = x => esc(String(x).replace(/'/g, "\\'"));
   const btn = (txt, js) => `<button class="btn outline small" onclick="${js}">${txt}</button>`;
   const guardadas = Object.keys(g.habitaciones || {}).length > 0, ref = refViaje(g), asg = asignaciones(g), lista = listaHab(g);
   if (ids.length && !guardadas) W.push({ ver: "setTab('hab')", txt: 'Las habitaciones todavía son una sugerencia.', acc: btn('Guardar habitaciones sugeridas', 'guardarSugeridas()') });
@@ -1391,7 +1424,7 @@ function listaWarnings(g){
   if (nv) W.push({ ver: `verSel('Vínculos sin resolver','${idsV.join(',')}')`, txt: `${nv} vínculo${nv === 1 ? '' : 's'} de habitación sin resolver (nombres que no coinciden o sin confirmar).`, acc: btn('Revisar y resolver', 'revisarVinculos()') });
   if (puedeEditarReservas() && tieneCobros(g) && veSaldo()){
     pagosPorPasajero(GID_ABIERTO);
-    PAGOS_EXC.forEach(e => W.push({ ver: `verRespuesta('${q(e.rid)}')`, txt: `El pago del ${esc(fmtFecha(e.p.fecha) || 's/f')} de ${moneyG(e.p.monto, e.p.moneda || 'USD')} deja un excedente de ${moneyG(e.exc, e.mon)} a favor de ${nm(e.rid)}: nadie más de su habitación debe ese monto. Revisá a quién corresponde en el pago de la reserva ("¿Quién pagó?").` }));
+    PAGOS_EXC.filter(e => resps[e.rid]).forEach(e => W.push({ ver: `verRespuesta('${q(e.rid)}')`, txt: `El pago del ${esc(fmtFecha(e.p.fecha) || 's/f')} de ${moneyG(e.p.monto, e.p.moneda || 'USD')} deja un excedente de ${moneyG(e.exc, e.mon)} a favor de ${nm(e.rid)}: nadie más de su habitación debe ese monto. Revisá a quién corresponde en el pago de la reserva ("¿Quién pagó?").` }));
   }
   if (!g.meta.fechaViaje) W.push({ txt: 'Falta la fecha de regreso para controlar los pasaportes.', acc: btn('Ir a Ajustes', "setTab('cfg')") });
   else ids.filter(id => venceProximo(resps[id], g.meta)).forEach(id => W.push({ sev:'bad', ver: `verRespuesta('${q(id)}')`, txt: `${nm(id)}: el pasaporte vence el ${esc(fmtFecha(resps[id].vencimiento))}, antes de 6 meses del viaje.`, acc: `<input type="date" id="wf-vencimiento-${esc(id)}" value="${esc(resps[id].vencimiento)}" style="width:auto">` + btn('Corregir vencimiento', `guardarFechaResp('${q(id)}','vencimiento')`) }));
@@ -1520,10 +1553,10 @@ function kpisGrupo(g, html, x){
   return html.replace('@@KPIS@@', `<div class="gkpis">${h}</div>`);
 }
 function htmlResumen(g){
-  const resps = g.respuestas || {}, ids = Object.keys(resps), n = ids.length;
+  const resps = respuestasActivas(g), ids = Object.keys(resps), n = ids.length;
   const ref = refViaje(g), asg = asignaciones(g), lista = listaHab(g), guardadas = Object.keys(g.habitaciones || {}).length > 0;
   const invitados = g.meta.invitados ? Object.values(g.meta.invitados) : [];
-  const respondieron = new Set(Object.values(resps).map(r => norm(r.invitado)).filter(Boolean));
+  const respondieron = new Set(Object.values(g.respuestas || {}).map(r => norm(r.invitado)).filter(Boolean));
   const faltan = invitados.filter(x => !respondieron.has(norm(x)));
   const cuenta = { ADT:0, CHD:0, INF:0, sin:0 };
   ids.forEach(id => { const t = tipoPax(g, id, resps[id], ref).t; t ? cuenta[t]++ : cuenta.sin++; });
@@ -1547,7 +1580,8 @@ function htmlResumen(g){
   let html = `<div class="section-head"><h2>${esc(g.meta.nombre)}</h2><span class="hint" style="margin:0">${g.meta.activo ? 'Recibiendo respuestas' : 'Formulario cerrado'}${ref.origen !== 'hoy' ? ' · inicio del viaje ' + esc(fmtFecha(ref.fecha)) : ''}</span></div>@@KPIS@@<div class="res-grid">` + htmlWarnings(g) + htmlCompromisos(g);
 
   html += `<div class="card"><h3>Pasajeros</h3>`
-    + fila('Respuestas recibidas', `${n}${invitados.length ? ' de ' + invitados.length : ''}`, "irA('resp')")
+    + fila('Pasajeros activos', n, "irA('resp')")
+    + (() => { const pendientes = respuestasPendientes(g).length; return pendientes ? fila('Pendientes de confirmar', pendientes, "irA('resp',{confirmacion:'pendiente'})") : ''; })()
     + (invitados.length ? fila('Pendientes de responder', faltan.length, faltan.length ? "setTab('cfg')" : '') + (faltan.length ? `<div class="hint" style="margin:2px 0 6px">${faltan.slice(0, 8).map(esc).join(' · ')}${faltan.length > 8 ? ' · +' + (faltan.length - 8) : ''}</div>` : '') : '')
     + fila('Adultos (ADT)', cuenta.ADT, cuenta.ADT ? "irA('resp',{tipo:'ADT'})" : '') + fila('Niños (CHD)', cuenta.CHD, cuenta.CHD ? "irA('resp',{tipo:'CHD'})" : '') + fila('Infantes (INF)', cuenta.INF, cuenta.INF ? "irA('resp',{tipo:'INF'})" : '')
     + fila('No necesitan assist card', sinAst.length, sinAst.length ? vs('No necesitan assist card', sinAst) : '')
@@ -1604,14 +1638,25 @@ function htmlResumen(g){
   return kpisGrupo(g, html, { n, invitados: invitados.length, completas, habs: lista.length, cob: KPI_COB }) + '</div>';
 }
 function htmlRespuestas(g){
-  const resps = g.respuestas || {}, lista = respuestasOrdenadas(g);
+  const resps = respuestasActivas(g), lista = respuestasOrdenadas(g);
   const invitados = g.meta.invitados ? Object.values(g.meta.invitados) : [];
-  const respondieron = new Set(Object.values(resps).map(r => norm(r.invitado)).filter(Boolean));
+  const respondieron = new Set(Object.values(g.respuestas || {}).map(r => norm(r.invitado)).filter(Boolean));
   const faltan = invitados.filter(n => !respondieron.has(norm(n)));
+  const pendientes = respuestasPendientes(g), verPendientes = FILTRO.confirmacion === 'pendiente';
+  const selector = `<div class="row-btns" style="margin-bottom:12px">
+    <button class="btn small ${verPendientes ? 'outline' : ''}" aria-pressed="${!verPendientes}" onclick="irA('resp')">Activos (${lista.length})</button>
+    <button class="btn small ${verPendientes ? '' : 'outline'}" aria-pressed="${verPendientes}" onclick="irA('resp',{confirmacion:'pendiente'})">Pendientes (${pendientes.length})</button>
+  </div>`;
+  if (verPendientes){
+    const filas = pendientes.map(([rid, r]) => `<tr><td>${esc(r.apellido)}, ${esc(r.nombre)}</td><td><button class="btn outline small" onclick="verRespuesta('${esc(rid)}')">Ver ficha</button></td></tr>`).join('');
+    return selector + (filas ? `<div class="lista"><table><thead><tr><th>Pasajero pendiente de confirmar</th><th>Ficha</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="vacio">No hay pasajeros pendientes de confirmar.</div>');
+  }
   const refR = refViaje(g), cuenta = { ADT:0, CHD:0, INF:0 };
   lista.forEach(([rid, r]) => { const t = tipoPax(g, rid, r, refR).t; if (t) cuenta[t]++; });
-  let html = `<div class="section-head"><h2>${lista.length} respuesta${lista.length === 1 ? '' : 's'}${invitados.length ? ` de ${invitados.length} invitados` : ''}</h2><span class="hint" style="margin:0">ADT ${cuenta.ADT} · CHD ${cuenta.CHD} · INF ${cuenta.INF} <span title="Edad calculada a esa fecha">(al ${esc(fmtFecha(refR.fecha))}${refR.origen === 'hoy' ? ' = hoy: cargá la fecha de inicio en Ajustes' : ''})</span></span></div>`;
-  if (faltan.length) html += `<div class="card"><h3>Pendientes (${faltan.length})</h3><div class="hint" style="margin:0">${faltan.map(esc).join(' · ')}</div></div>`;
+  let html = `<div class="section-head"><h2>${lista.length} pasajero${lista.length === 1 ? ' activo' : 's activos'}</h2><span class="hint" style="margin:0">ADT ${cuenta.ADT} · CHD ${cuenta.CHD} · INF ${cuenta.INF} <span title="Edad calculada a esa fecha">(al ${esc(fmtFecha(refR.fecha))}${refR.origen === 'hoy' ? ' = hoy: cargá la fecha de inicio en Ajustes' : ''})</span></span></div>`;
+  html += selector;
+  if (faltan.length) html += `<div class="card"><h3>Pendientes de responder (${faltan.length})</h3><div class="hint" style="margin:0">${faltan.map(esc).join(' · ')}</div></div>`;
+  if (!lista.length && pendientes.length) return html + '<div class="vacio">No hay pasajeros activos.</div>';
   if (!lista.length) return html + '<div class="vacio">Todavía no hay respuestas. Compartí el link desde la pestaña Ajustes.</div>';
   const nHab = listaHab(g).length, pedidas = [...new Set(Object.values(resps).map(r => r.tipoHabitacion).filter(Boolean))];
   const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(t)}</option>`;
@@ -1768,7 +1813,7 @@ function setVinculo(rid, v){
 }
 // ── Revisar vínculos ───────────────────────────────────────────────────────
 function candidatosVinc(g, rid){
-  const resps = g.respuestas || {}, r = resps[rid], qt = tokens(r.compartiCon || ''), yo = tokens(nombreDe(r)), out = [];
+  const resps = respuestasActivas(g), r = resps[rid], qt = tokens(r.compartiCon || ''), yo = tokens(nombreDe(r)), out = [];
   Object.entries(resps).forEach(([id, c]) => {
     if (id === rid) return;
     let pt = 0; const ct = tokens(nombreDe(c));
@@ -1781,7 +1826,7 @@ function candidatosVinc(g, rid){
 function vincRev(rid, v){ GRUPOS_REF.child(`${GID_ABIERTO}/vinculos/${rid}`).set(v || null).then(() => revisarVinculos(), handleWriteError); }
 function revisarVinculos(){
   const g = GRUPOS[GID_ABIERTO]; if (!g) return;
-  const resps = g.respuestas || {}, V = g.vinculos || {}, A = asignaciones(g), nm = id => esc(nombreDe(resps[id]));
+  const resps = respuestasActivas(g), V = g.vinculos || {}, A = asignaciones(g), nm = id => esc(nombreDe(resps[id]));
   const habDe = id => A[id] ? `Hab. ${A[id].n}` : 'sin habitación';
   const todos = respuestasOrdenadas(g);
   const filas = Object.keys(resps).filter(id => resps[id].comparte === 'Sí' && ['bad', 'warn'].includes(estadoVinculo(id, resps[id], resps).cls)).sort((a, b) => nombreDe(resps[a]).localeCompare(nombreDe(resps[b]), 'es')).map(id => {
@@ -1802,7 +1847,7 @@ function revisarVinculos(){
 }
 function vincHtml(rid, r){
   if (r.comparte !== 'Sí') return '';
-  const g = GRUPOS[GID_ABIERTO], resps = g.respuestas || {}, V = g.vinculos || {}, inf = resolverInfo(rid, r, resps);
+  const g = GRUPOS[GID_ABIERTO], resps = respuestasActivas(g), V = g.vinculos || {}, inf = resolverInfo(rid, r, resps);
   const como = inf.id ? `${esc(nombreDe(resps[inf.id]))}${{ aprox:' (coincidencia aproximada)', manual:' (vínculo manual)', lista:' (elegido en la lista)', exacto:'' }[inf.via] || ''}` : inf.via === 'ambiguo' ? `varias personas: ${esc(inf.cands.map(c => nombreDe(resps[c])).join(', '))}` : 'sin coincidencia';
   return `<div class="card" style="margin:0 0 12px"><h3>Compañero de habitación</h3><div class="hint">Escribió: "${esc(r.compartiCon || '—')}". Se interpreta como: ${como}.</div>
     <select style="width:100%" onchange="setVinculo('${esc(rid)}', this.value)"><option value="">Automático (según lo que escribió)</option>${respuestasOrdenadas(g).filter(([id]) => id !== rid).map(([id, o]) => `<option value="${esc(id)}" ${V[rid] === id ? 'selected' : ''}>${esc(o.apellido)}, ${esc(o.nombre)}</option>`).join('')}</select></div>`;
@@ -1848,11 +1893,11 @@ function guardarFicha(rid){
 function verRespuesta(rid){
   modalVivo(() => verRespuesta(rid));
   const g = GRUPOS[GID_ABIERTO], r = g.respuestas[rid]; if (!r) return;
-  const edit = EDIT_FICHA === rid;
+  const edit = EDIT_FICHA === rid, pendiente = estaPendiente(g, rid);
   const rows = edit
     ? `<div id="ficha-edit" style="display:grid;gap:8px">${camposFichaEditables(g).map(c => `<label style="display:grid;gap:3px;font-size:12px"><span class="hint" style="margin:0">${esc(c.etiqueta)}</span>${campoEditHtml(g, r, c)}</label>`).join('')}</div><div class="row-btns" style="margin:10px 0"><button class="btn small" onclick="guardarFicha('${esc(rid)}')">Guardar cambios</button><button class="btn outline small" onclick="editarFicha('${esc(rid)}', false)">Cancelar</button></div>`
     : `<dl class="det">${columnasForm(g).filter(c => r[c.id] != null && r[c.id] !== '').map(c => `<dt>${esc(c.etiqueta)}</dt><dd>${esc(valorTxt(r, c))}</dd>`).join('')}<dt>Enviado</dt><dd>${esc(r.ts ? new Date(r.ts).toLocaleString('de-DE') : '')}</dd></dl><div class="row-btns" style="margin:0 0 10px"><button class="btn outline small" onclick="editarFicha('${esc(rid)}', true)">Editar datos</button></div>`;
-  document.getElementById('modal-root').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)cerrarModal()"><div class="modal"><h3>${esc(r.nombre)} ${esc(r.apellido)}</h3>${rows}${tipoFichaHtml(rid, r)}${notaFichaHtml(rid)}${assistFichaHtml(rid)}${medioFichaHtml(rid, r)}${cobroFichaHtml(rid, r)}${vincHtml(rid, r)}${cuotasFichaHtml(rid, r)}${pagosFichaHtml(rid)}<div class="row-btns" style="justify-content:space-between"><button class="btn danger small" onclick="borrarRespuesta('${esc(rid)}')">Eliminar respuesta</button><button class="btn small" onclick="cerrarModal()">Cerrar</button></div></div></div>`;
+  document.getElementById('modal-root').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)cerrarModal()"><div class="modal"><h3>${esc(r.nombre)} ${esc(r.apellido)}</h3>${pendiente ? '<span class="pill warn">Pendiente de confirmar</span>' : ''}${rows}${edit ? '' : `<div class="row-btns" style="margin-bottom:10px"><button class="btn outline small" onclick="cambiarConfirmacion('${esc(rid)}', ${!pendiente}, this)">${pendiente ? 'Incorporar al grupo' : 'Marcar como pendiente'}</button></div>`}${pendiente ? notaFichaHtml(rid) : tipoFichaHtml(rid, r) + notaFichaHtml(rid) + assistFichaHtml(rid) + medioFichaHtml(rid, r) + cobroFichaHtml(rid, r) + vincHtml(rid, r) + cuotasFichaHtml(rid, r) + pagosFichaHtml(rid)}<div class="row-btns" style="justify-content:space-between"><button class="btn danger small" onclick="borrarRespuesta('${esc(rid)}')">Eliminar respuesta</button><button class="btn small" onclick="cerrarModal()">Cerrar</button></div></div></div>`;
 }
 function cerrarModal(){ EDIT_FICHA = null; MODAL_VIVO = null; document.getElementById('modal-root').innerHTML = ''; }
 
@@ -1915,7 +1960,7 @@ function pillOcupacion(h, ids){
   return '';
 }
 function htmlHabitaciones(g){
-  const resps = g.respuestas || {}, idx = null, refH = refViaje(g);
+  const resps = respuestasActivas(g), idx = null, refH = refViaje(g);
   const tp = x => tipoPax(g, x, resps[x], refH).t;
   // Total de la habitación: suma de lo que paga cada pasajero (aéreo + hotel + ajustes) y, si se ven los pagos, lo que falta
   const conCobrosH = tieneCobros(g), conSaldoH = conCobrosH && veSaldo(), asgH = conCobrosH ? asignaciones(g) : {}, ppH = conSaldoH ? pagosPorPasajero(GID_ABIERTO) : {};
@@ -2183,7 +2228,7 @@ function htmlFormulario(g){
 
 // ── HABITACIONES: ESCRITURA ────────────────────────────────────────────────
 function guardarSugeridas(){
-  const g = GRUPOS[GID_ABIERTO], hs = sugerirHabitaciones(g.respuestas || {}), up = {};
+  const g = GRUPOS[GID_ABIERTO], hs = sugerirHabitaciones(respuestasActivas(g)), up = {};
   hs.forEach((h, i) => { up[`${GID_ABIERTO}/habitaciones/${GRUPOS_REF.push().key}`] = { ...h, orden: i + 1 }; });
   GRUPOS_REF.update(up).catch(handleWriteError);
 }
@@ -2191,7 +2236,7 @@ function regenerarHabitaciones(){
   if (!confirm('Se reemplazan las habitaciones actuales por una nueva sugerencia. Se pierden los ajustes manuales. ¿Continuar?')) return;
   const g = GRUPOS[GID_ABIERTO], up = {};
   up[`${GID_ABIERTO}/habitaciones`] = null;
-  GRUPOS_REF.update(up).then(() => { const n = {}; sugerirHabitaciones(g.respuestas || {}).forEach((h, i) => { n[`${GID_ABIERTO}/habitaciones/${GRUPOS_REF.push().key}`] = { ...h, orden: i + 1 }; }); return GRUPOS_REF.update(n); }).catch(handleWriteError);
+  GRUPOS_REF.update(up).then(() => { const n = {}; sugerirHabitaciones(respuestasActivas(g)).forEach((h, i) => { n[`${GID_ABIERTO}/habitaciones/${GRUPOS_REF.push().key}`] = { ...h, orden: i + 1 }; }); return GRUPOS_REF.update(n); }).catch(handleWriteError);
 }
 const siguienteOrden = g => Math.max(0, ...Object.values(g.habitaciones || {}).map(h => Number(h.orden) || 0), Object.keys(g.habitaciones || {}).length) + 1;
 function agregarHabitacion(){ GRUPOS_REF.child(`${GID_ABIERTO}/habitaciones`).push({ tipo:'Doble', orden: siguienteOrden(GRUPOS[GID_ABIERTO]) }).catch(handleWriteError); }
@@ -2209,7 +2254,7 @@ function guardarOrdenHab(ids){
   if (Object.keys(up).length) GRUPOS_REF.update(up).catch(handleWriteError); else render();
 }
 function ordenarHabAZ(){
-  const g = GRUPOS[GID_ABIERTO], resps = g.respuestas || {};
+  const g = GRUPOS[GID_ABIERTO], resps = respuestasActivas(g);
   if (!confirm('Se renumeran las habitaciones por el apellido del primer ocupante (de la A a la Z). ¿Continuar?')) return;
   guardarOrdenHab(listaHab(g).sort((a, b) => nombreHab(a[1], resps).localeCompare(nombreHab(b[1], resps), 'es') || 0).map(x => x[0]));
 }
@@ -2249,7 +2294,9 @@ function cambiarTipo(hid, tipo){ GRUPOS_REF.child(`${GID_ABIERTO}/habitaciones/$
 function borrarHabitacion(hid){ GRUPOS_REF.child(`${GID_ABIERTO}/habitaciones/${hid}`).remove().catch(handleWriteError); }
 function moverPasajero(rid, destino){
   if (!destino) return;
-  const g = GRUPOS[GID_ABIERTO], up = {}, actual = habitacionDe(g, rid);
+  const g = GRUPOS[GID_ABIERTO];
+  if (!(g.respuestas || {})[rid] || estaPendiente(g, rid)) return;
+  const up = {}, actual = habitacionDe(g, rid);
   if (actual) up[`${GID_ABIERTO}/habitaciones/${actual.hid}/pasajeros/${rid}`] = null;
   if (destino === '__nueva'){   // crea una habitación con el tipo y la cama que pidió el pasajero
     const r = g.respuestas[rid], key = GRUPOS_REF.child(`${GID_ABIERTO}/habitaciones`).push().key;
@@ -2262,7 +2309,7 @@ function moverPasajero(rid, destino){
 
 // ── EXPORTAR: FILAS ────────────────────────────────────────────────────────
 function filasHabitaciones(g){
-  const resps = g.respuestas || {}, filas = [], asignados = new Set();
+  const resps = respuestasActivas(g), filas = [], asignados = new Set();
   listaHab(g).forEach(([, h], i) => {
     const ids = Object.keys(h.pasajeros || {}).filter(x => resps[x]), cama = camaHab(h, resps);
     ids.forEach(x => { asignados.add(x); filas.push({ hnota: h.nota || '', n: i + 1, tipo: h.tipo + (h.categoria ? ' · ' + h.categoria : ''), cama, primero: filas.length === 0 || filas[filas.length - 1].n !== i + 1, r: resps[x], rid: x }); });
@@ -2318,7 +2365,7 @@ function armarXlsx(hojas){
   return zipStore(files);
 }
 function exportarExcel(){
-  const g = GRUPOS[GID_ABIERTO], resps = g.respuestas || {};
+  const g = GRUPOS[GID_ABIERTO], resps = respuestasActivas(g);
   const cols = columnasForm(g);
   const asg = asignaciones(g);
 const conPagos = hayPagos(GID_ABIERTO), pp = conPagos ? pagosPorPasajero(GID_ABIERTO) : {}, qPagoX = preguntasPago(g);
@@ -2338,7 +2385,7 @@ const conPagos = hayPagos(GID_ABIERTO), pp = conPagos ? pagosPorPasajero(GID_ABI
 
 // ── EXPORTAR: PDF (impresión del navegador) ────────────────────────────────
 function imprimir(tipo){
-  const g = GRUPOS[GID_ABIERTO], resps = g.respuestas || {};
+  const g = GRUPOS[GID_ABIERTO], resps = respuestasActivas(g);
   let html = `<h1>${esc(g.meta.nombre)}</h1><div class="sub">${tipo === 'plan' ? 'Plan de pagos' : tipo === 'rooming' ? 'Rooming list' : 'Listado de pasajeros'} · ${new Date().toLocaleDateString('es-AR')}</div>`;
   if (tipo === 'cuenta'){ document.getElementById('print-area').innerHTML = `<h1>${esc(g.meta.nombre)}</h1><div class="sub">Reporte de cuenta · Uso interno de la agencia · Al ${esc(fmtFecha(hoyISO()))}</div><div class="rep-cuenta">${reporteCuentaHtml(g)}</div>`;
     // En el PDF los selectores de vista se reemplazan por el texto de lo elegido
