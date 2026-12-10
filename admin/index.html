@@ -187,11 +187,12 @@ body{font-family:'Inter',sans-serif;background:var(--beige);color:var(--dark);-w
   <header class="top">
     <div class="top-row"><div class="brand">Be<span>•</span>Travel</div><div data-vercomo-slot style="display:flex;gap:8px;align-items:center;min-width:0"><button class="out" onclick="salir()">Salir</button></div></div>
     <div class="hola"><span id="hoy-txt"></span><strong>Hola<span id="nombre"></span></strong></div>
-    <div class="top-bus" id="top-bus"><div class="bus hidden" id="bus"><input id="bus-q" type="search" placeholder="Buscar reservas, grupos, pasajeros, cotizaciones…" autocomplete="off" oninput="buscar(this.value)" onfocus="cargarBusqueda()"><div id="bus-r" class="bus-r hidden"></div></div></div>
+    <div class="top-bus" id="top-bus"><div class="bus hidden" id="bus"><input id="bus-q" type="search" aria-label="Buscar en la gestión interna" onkeydown="teclasBusqueda(event)" placeholder="Buscar reservas, grupos, pasajeros, cotizaciones…" autocomplete="off" oninput="buscar(this.value)" onfocus="cargarBusqueda()"><div id="bus-r" aria-live="polite" class="bus-r hidden"></div></div></div>
   </header>
   <main class="wrap">
     <div class="aviso hidden" id="aviso"></div>
     <div class="grid" id="botones"></div>
+    <p id="estado-inicio" role="status" class="nada" hidden></p>
     <section id="resumen" class="hidden">
       <div class="kpis" id="kpis"></div>
       <div class="dash">
@@ -309,7 +310,7 @@ function pintarResumen(){
   const card = (titulo, cuenta, alerta, link, cuerpo) => `<div class="rc"><h3>${titulo} <em class="${alerta ? 'alerta' : ''}">${cuenta}</em>${link}</h3>${cuerpo}</div>`;
   $('res').innerHTML =
     (ROL === 'cotizador' ? '' : card('Recordatorios', venc.length, venc.length, vt('gestioninterna.html#recordatorios', 'Abrir'),
-      lista(venc, 'Nada vencido ni para hoy.', x => { const d = dias(x.fecha); return fila('gestioninterna.html#recordatorios', esc(x.titulo || x.tipo || 'Recordatorio'), esc(x.tipo || 'Recordatorio'), d < 0 ? `hace ${-d} ${d === -1 ? 'día' : 'días'}` : 'hoy', d < 0); }) + mas(venc, 3, 'gestioninterna.html#recordatorios')))
+      lista(venc, 'Nada vencido ni para hoy.', x => { const d = dias(x.fecha); return fila('gestioninterna.html?recordatorio=' + encodeURIComponent(x.id) + '#recordatorios', esc(x.titulo || x.tipo || 'Recordatorio'), esc(x.tipo || 'Recordatorio'), d < 0 ? `hace ${-d} ${d === -1 ? 'día' : 'días'}` : 'hoy', d < 0); }) + mas(venc, 3, 'gestioninterna.html#recordatorios')))
     + card('Próximas salidas', salidas.length, false, vt('gestioninterna.html#calendario', 'Calendario'),
       lista(salidas, 'Sin salidas en los próximos 30 días.', r => fila(hrefRes(r), esc(`${r.codigo || ''} ${r.cliente || ''}`.trim()), esc([r.concepto, r.grupoId ? 'con grupo' : ''].filter(Boolean).join(' · ') || 'Reserva'), cuando(dias(r.fechaInicio))), 5) + mas(salidas, 5, 'gestioninterna.html#calendario', 'Ver en el calendario'))
     + card('Saldo a cobrar', n, false, vt('gestioninterna.html#cartera', 'Cartera'),
@@ -346,21 +347,49 @@ function escucharResumenCot(email){
   db.ref('gruposIndex').on('value', s => { IDXG = s.val() || {}; pintarResumen(); }, () => {});
 }
 function escucharResumen(){
-  db.ref('finanzas/reservas').on('value', s => { RES = s.val() || {}; pintarResumen(); }, () => {});
-  db.ref('finanzas/recordatorios').on('value', s => { REC = s.val() || {}; pintarResumen(); }, () => {});
-  db.ref('finanzas/compromisosGrupo').on('value', s => { PROVS = s.val() || {}; pintarResumen(); }, () => {});
-  db.ref('finanzas/pasajeros').on('value', s => { PAXS = s.val() || {}; pintarResumen(); }, () => {});
-  db.ref('gruposIndex').on('value', s => { IDXG = s.val() || {}; pintarResumen(); }, () => {});
+  const fuentes = [
+    ['Reservas', 'finanzas/reservas', v => { RES = v; }],
+    ['Recordatorios', 'finanzas/recordatorios', v => { REC = v; }],
+    ['Compromisos de grupos', 'finanzas/compromisosGrupo', v => { PROVS = v; }],
+    ['Pasajeros', 'finanzas/pasajeros', v => { PAXS = v; }],
+    ['Grupos', 'gruposIndex', v => { IDXG = v; }],
+  ];
+  const pendientes = new Set(fuentes.map(([nombre]) => nombre)), fallidas = new Set();
+  const actualizar = () => {
+    const estado = $('estado-inicio');
+    estado.hidden = !pendientes.size && !fallidas.size;
+    estado.textContent = [pendientes.size ? 'Cargando el resumen…' : '',
+      fallidas.size ? 'Sin datos de ' + [...fallidas].join(', ') + '. Recargá para volver a consultar.' : ''].filter(Boolean).join(' ');
+  };
+  actualizar();
+  fuentes.forEach(([nombre,ruta,cargar]) => db.ref(ruta).on('value', snap => {
+    pendientes.delete(nombre); fallidas.delete(nombre); actualizar();
+    cargar(snap.val() || {}); pintarResumen();
+  }, () => { pendientes.delete(nombre); fallidas.add(nombre); actualizar(); }));
 }
 
 
 // ── Buscador global: reservas, grupos, pasajeros de grupos y cotizaciones ──────
 const normB = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 let BUS_COT = {}, BUS_GRP = {}, BUS_CARGADO = false;
+let fuentesBusquedaPendientes = 0, fuentesBusquedaConError = [];
 function cargarBusqueda(){
-  if (BUS_CARGADO) return; BUS_CARGADO = true;
-  if (ROL !== 'cotizador') db.ref('finanzas/cotizaciones').once('value').then(s => { BUS_COT = s.val() || {}; buscar($('bus-q').value); }, () => {});
-  db.ref('grupos').once('value').then(s => { BUS_GRP = s.val() || {}; buscar($('bus-q').value); }, () => {});
+  if (BUS_CARGADO) return;
+  BUS_CARGADO = true;
+  const fuentes = [['Grupos y pasajeros', 'grupos', v => { BUS_GRP = v; }]];
+  if (ROL !== 'cotizador') fuentes.push(['Cotizaciones', 'finanzas/cotizaciones', v => { BUS_COT = v; }]);
+  fuentesBusquedaPendientes = fuentes.length;
+  fuentesBusquedaConError = [];
+  fuentes.forEach(([nombre, ruta, cargar]) => db.ref(ruta).once('value')
+    .then(s => cargar(s.val() || {}))
+    .catch(() => fuentesBusquedaConError.push(nombre))
+    .finally(() => { fuentesBusquedaPendientes--; buscar($('bus-q').value); }));
+}
+function teclasBusqueda(e){
+  if (e.key === 'Escape') $('bus-r').classList.add('hidden');
+  if (e.key !== 'ArrowDown' || $('bus-r').classList.contains('hidden')) return;
+  const primero = $('bus-r').querySelector('a');
+  if (primero){ e.preventDefault(); primero.focus(); }
 }
 function buscar(q){
   const box = $('bus-r'), toks = normB(q).split(' ').filter(Boolean);
@@ -371,10 +400,12 @@ function buscar(q){
   const grupos = Object.keys(IDXG).filter(id => ok((IDXG[id] || {}).nombre)).map(id => ({ href: `grupos.html?g=${encodeURIComponent(id)}`, t: esc(IDXG[id].nombre || id), s: 'Grupo' }));
   const pax = [];
   Object.keys(BUS_GRP).forEach(gid => { const g = BUS_GRP[gid] || {}, rs = g.respuestas || {};
-    Object.keys(rs).forEach(rid => { const r = rs[rid] || {}; if (ok([r.nombre, r.apellido, r.pasaporte, r.email].join(' '))) pax.push({ href: `grupos.html?g=${encodeURIComponent(gid)}&q=${encodeURIComponent(`${r.apellido || ''} ${r.nombre || ''}`.trim())}`, t: esc(`${r.apellido || ''}, ${r.nombre || ''}`), s: esc((g.meta || {}).nombre || '') }); }); });
+    Object.keys(rs).forEach(rid => { const r = rs[rid] || {}; if (ok([r.nombre, r.apellido, r.pasaporte, r.email].join(' '))) pax.push({ href: `grupos.html?g=${encodeURIComponent(gid)}&pasajero=${encodeURIComponent(rid)}`, t: esc(`${r.apellido || ''}, ${r.nombre || ''}`), s: esc([(g.meta || {}).nombre, (g.pendientesConfirmacion || {})[rid] ? 'Pendiente de confirmar' : ''].filter(Boolean).join(' · ')) }); }); });
   const cots = Object.keys(BUS_COT).map(id => ({ id, ...BUS_COT[id] })).filter(c => ok([c.codigo, c.cliente, c.titulo, c.destino].join(' '))).map(c => ({ href: `cotizador.html?c=${encodeURIComponent(c.id)}`, t: esc(`${c.codigo || ''} ${c.cliente || c.titulo || ''}`.trim() || 'Cotización'), s: 'Cotización' }));
   const h = sec('Reservas', reservas) + sec('Grupos', grupos) + sec('Pasajeros', pax) + sec('Cotizaciones', cots);
-  box.innerHTML = h || '<div class="nada">Sin resultados.</div>'; box.classList.remove('hidden'); ajustarLinksCot(box);
+  const estado = fuentesBusquedaPendientes ? '<div class="nada">Buscando…</div>'
+    : fuentesBusquedaConError.length ? `<div class="nada">No se pudo consultar ${esc(fuentesBusquedaConError.join(', '))}. <button type="button" onclick="BUS_CARGADO=false;cargarBusqueda()">Reintentar</button></div>` : '';
+  box.innerHTML = h + estado || '<div class="nada">Sin resultados.</div>'; box.classList.remove('hidden'); ajustarLinksCot(box);
 }
 
 

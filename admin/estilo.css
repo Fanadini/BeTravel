@@ -83,3 +83,69 @@
 .hab-dist-c{padding:12px 16px!important;margin:0!important}
 .hab-dist-c h3{margin:0 0 8px}
 .hab-dist{max-width:none}
+
+.bt-workflow {
+  margin-block: 0 12px;
+  padding: 12px;
+  border: 1px solid var(--beige-d, #d6cfc1);
+  border-radius: 10px;
+  background: var(--white, #fff);
+}
+.bt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+  margin-block: 8px;
+}
+.bt-grid > label { display: grid; gap: 4px; font-size: 12px; }
+.bt-grid input { width: 100%; min-width: 0; }
+.bt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.bt-metric {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--beige-d, #d6cfc1);
+  border-radius: 8px;
+  color: var(--teal, #0f3d3e);
+  background: var(--white, #fff);
+}
+.bt-metric span { font-size: 12px; }
+.bt-dialog {
+  width: min(540px, calc(100% - 24px));
+  max-height: 85dvh;
+  overflow: auto;
+  padding: clamp(12px, 4vw, 24px);
+  border: 1px solid var(--beige-d, #d6cfc1);
+  border-radius: 12px;
+  color: var(--dark, #2b2b2b);
+  background: var(--white, #fff);
+}
+.bt-dialog::backdrop { background: rgb(15 40 40 / 48%); }
+.bt-dialog h2 { margin-bottom: 10px; font-size: 18px; }
+.bt-dialog select { max-width: 100%; }
+.bt-dialog .bt-service {
+  display: flex;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--beige-d, #d6cfc1);
+}
+.bt-dialog [hidden] { display: none; }
+.bt-dialog small { display: block; margin-top: 4px; }
+.bt-dialog .bt-actions { justify-content: flex-end; margin-top: 12px; }
+.bt-message:empty { display: none; }
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #287779;
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .bt-dialog .bt-actions > button, .bt-metric { min-height: 44px; }
+  .bt-workflow a { line-height: 1.6; }
+}

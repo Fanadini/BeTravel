@@ -516,6 +516,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
   <div id="view-recordatorios" style="display:none">
     <div class="section-head">
       <h2>Recordatorios</h2>
+      <label>Vencimiento <select id="recordatorios-filtro" class="fsel" onchange="renderTable('recordatorios')"><option value="activos">Hoy y próximos</option><option value="vencidos">Vencidos</option><option value="todos">Todos</option></select></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="new-btn outline" onclick="resolverPasados()">Marcar pasados como resueltos</button>
         <button class="new-btn outline" onclick="importBspCalendar()">Importar calendario BSP 2026</button>
@@ -707,7 +708,7 @@ let clienteCtx = { nombre: null };
 const loadedOnce = { reservas:false, recordatorios:false, pasajeros:false };
 let migrationRan = false;
 let migrationPasajerosRan = false;
-let openedFromQueryParam = false;
+let openedFromQueryParam = false, recordatorioDesdeUrl = false;
 
 // Si se llega con ?reserva=<id> (ej. desde "Convertir a reserva" en el kanban),
 // abrir directamente el panel de esa reserva la primera vez que esté disponible.
@@ -732,6 +733,14 @@ function attachListeners() {
       if (key==='reservas' || key==='recordatorios' || key==='pasajeros') loadedOnce[key] = true;
       renderAll();
       setSyncStatus('ok','Sincronizado');
+      if (key==='recordatorios'){
+        const id = new URLSearchParams(location.search).get('recordatorio');
+        if (id && !recordatorioDesdeUrl && STATE.recordatorios.some(r => r.id === id)){
+          recordatorioDesdeUrl = true;
+          switchTab('recordatorios');
+          openForm('recordatorios', id);
+        }
+      }
       if (key==='reservas'){ openReservaFromQueryParam(); syncPanelPagos(); }
       if (loadedOnce.reservas && loadedOnce.recordatorios) {
         syncBspRecordatorios();
@@ -1251,13 +1260,15 @@ function renderTable(kind){
   let hiddenCount = 0;
   if (kind==='recordatorios'){
     const total = items.length;
-    items = items.filter(item => !item.fecha || diffDays(item.fecha) >= 0);
+    const filtro = document.getElementById('recordatorios-filtro').value;
+    if (filtro === 'activos') items = items.filter(item => !item.fecha || diffDays(item.fecha) >= 0);
+    if (filtro === 'vencidos') items = items.filter(item => item.fecha && diffDays(item.fecha) < 0 && !item.resuelto);
     hiddenCount = total - items.length;
     const hint = document.getElementById('recordatorios-hidden-hint');
     if (hint) hint.textContent = hiddenCount ? `${hiddenCount} recordatorio(s) pasado(s) oculto(s).` : '';
   }
   if (!items.length){
-    tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${hiddenCount ? 'Todos los recordatorios cargados ya pasaron.' : 'Todavía no cargaste nada acá.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${hiddenCount ? 'No hay recordatorios en esta vista.' : 'Todavía no cargaste nada acá.'}</td></tr>`;
     return;
   }
   tbody.innerHTML = items.map(item => {
@@ -1717,6 +1728,16 @@ function savePasajeroForm(){
   };
   const targetReservaIds = [...document.querySelectorAll('#pasajero-reservas-chips .reserva-assoc-chip')].map(el => el.dataset.reservaId);
   const id = pasajeroFormCtx.id;
+  const claveDoc = numero => String(numero || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const documento = claveDoc(val.numero);
+  const existente = documento && STATE.pasajeros.find(p => p.id !== id && p.tipoDocumento === val.tipoDocumento && claveDoc(p.numero) === documento);
+  if (existente && !id && confirm(`Ya existe ${existente.nombre || ''} ${existente.apellido || ''} con ese documento. ¿Vincular el registro existente?`)){
+    const cambios = Object.fromEntries(targetReservaIds.map(rid => [rid + '/pasajeroIds/' + existente.id, true]));
+    if (targetReservaIds.length) REFS.reservas.update(cambios).then(closeForm, err => { console.error(err); alert('No se pudo vincular el pasajero.'); });
+    else openPasajeroForm(existente.id);
+    return;
+  }
+  if (existente && !confirm('Ya hay otro pasajero con ese documento. ¿Guardar de todos modos?')) return;
   const prevPasajero = id ? STATE.pasajeros.find(x => x.id===id) : null;
   val.historial = [...(Array.isArray(prevPasajero && prevPasajero.historial) ? prevPasajero.historial : []),
     { fecha: Date.now(), usuario: CURRENT_USER.email }].slice(-20);
@@ -3217,15 +3238,47 @@ document.addEventListener('drop', e => {
 });
 document.addEventListener('dragend', () => { if (DND) dndLimpiar(); });
 
+function resumenOperativoReserva(d){
+  const m = d.moneda || 'ARS';
+  const costos = objToArr(d.costos).filter(c => !c.pagado && !c.fechaPago);
+  const porMoneda = {};
+  costos.forEach(c => { const moneda = c.moneda || m; porMoneda[moneda] = (porMoneda[moneda] || 0) + (Number(c.monto) || 0); });
+  const proximo = costos.filter(c => c.fechaVencimiento).sort((a,b) => a.fechaVencimiento.localeCompare(b.fechaVencimiento))[0];
+  const faltaTC = [d.cotizado, d.pagos, d.costos, d.facturacion, d.reparto].flatMap(objToArr)
+    .some(x => (Number(x.monto) || Number(x.montoCobradoDirecto)) && x.moneda && x.moneda !== m && !(Number(x.tipoCambio) > 0));
+  const items = [
+    ['Por cobrar', fmtMoney(Math.max(0, reservaSaldo(d)), m), 'pagos-list'],
+    ['Por pagar', Object.entries(porMoneda).map(([moneda, valor]) => fmtMoney(valor, moneda)).join(' · ') || fmtMoney(0,m), 'costos-list'],
+    ['Por facturar', fmtMoney(Math.max(0, reservaFaltaFacturar(d)), m), 'facturacion-list'],
+    ['Primer vencimiento a proveedor', proximo ? fmtDate(proximo.fechaVencimiento) : 'Sin fecha', 'costos-list'],
+  ];
+  return `<section class="bt-workflow" aria-label="Resumen operativo de la reserva"><div class="bt-grid">${items.map(([label, value, target]) =>
+    `<button type="button" class="bt-metric" onclick="irAMovimientos('${target}')"><span>${label}</span><strong>${escHtml(value)}</strong></button>`
+  ).join('')}</div>${faltaTC ? '<p>Hay importes en otra moneda sin tipo de cambio. Revisá las líneas antes de usar los saldos.</p>' : ''}
+    <div class="bt-actions">
+      ${d.cotizacionId ? `<a href="cotizador.html?c=${encodeURIComponent(d.cotizacionId)}">Abrir cotización</a>` : ''}
+      ${d.grupoId ? `<a href="grupos.html?g=${encodeURIComponent(d.grupoId)}">Abrir grupo</a>` : ''}
+      ${CURRENT_USER.rol === 'admin' && reservaCtx.id ? `<a href="contratos.html?reserva=${encodeURIComponent(reservaCtx.id)}">Abrir contrato de la reserva</a>` : ''}
+    </div></section>`;
+}
+function irAMovimientos(id){
+  const lista = document.getElementById(id);
+  for (let padre = lista.parentElement; padre; padre = padre.parentElement) if (padre.tagName === 'DETAILS') padre.open = true;
+  lista.tabIndex = -1;
+  lista.focus();
+  lista.scrollIntoView({block:'start'});
+}
 function renderReservaPanel(){
   const d = reservaCtx.data;
   document.getElementById('reserva-panel-body').innerHTML = `
+    ${reservaCtx.id ? resumenOperativoReserva(d) : ''}
     <div class="pgrid">
     <div class="pcol">
     <div class="psec">
       <div class="psec-title">Datos generales</div>
       <div class="frow2">
-        <div><label class="fl">Cliente</label><input class="fi" id="r-cliente" value="${escHtml(d.cliente)}" placeholder="Nombre del cliente / empresa"></div>
+        <div><label class="fl">Cliente</label><input class="fi" id="r-cliente" list="clientes-sugeridos" value="${escHtml(d.cliente)}" placeholder="Nombre del cliente / empresa">
+          <datalist id="clientes-sugeridos">${[...new Set(STATE.reservas.map(r => r.cliente).filter(Boolean))].sort((a,b) => String(a).localeCompare(String(b),'es')).map(nombre => `<option value="${escHtml(nombre)}"></option>`).join('')}</datalist></div>
         <div><label class="fl">Concepto / Destino</label><input class="fi" id="r-concepto" value="${escHtml(d.concepto)}" placeholder="Ej: Grupo Bariloche · 40 pax"></div>
       </div>
       <div class="frow2">
@@ -3373,7 +3426,7 @@ async function saveReserva(){
     pagos: {}, reparto: {}, comprobantes: {}, costos: {}, cotizado: {}, facturacion: {}, pasajeroIds: {},
     // Vínculos de origen (prospecto del kanban / cotización): no son campos del
     // formulario, así que se copian para que el set() completo no los borre.
-    ...Object.fromEntries(['prospectoId','cotizacionId','cotizacionCodigo','creadoPor','creadoEn']
+    ...Object.fromEntries(['prospectoId','cotizacionId','cotizacionCodigo','propuestaAceptada','creadoPor','creadoEn']
       .filter(k => reservaCtx.data && reservaCtx.data[k]).map(k => [k, reservaCtx.data[k]])),
     // Dueño de la reserva (cuenta que la gestiona desde "Mis reservas"): solo un admin lo puede transferir
     ...(document.getElementById('r-duenio') ? { creadoPor: gv('r-duenio') || null } : {}),

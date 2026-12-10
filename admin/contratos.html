@@ -229,6 +229,7 @@ details.card[open]>summary::after{content:'–'}
       </label>
       <button class="btn outline small solo-contrato" onclick="alternarModelo(true)">Ver modelo en blanco</button>
       <button class="btn outline small solo-modelo" onclick="alternarModelo(false)">Volver al contrato</button>
+      <button class="btn outline small solo-contrato" onclick="verVersionesContrato()">Versiones guardadas</button>
       <button class="btn small" onclick="descargarPDF()">Descargar PDF</button>
     </div>
     <div class="tabs">
@@ -589,7 +590,8 @@ function miniatura(canvas, lado){
 async function paginasDePdf(file, avance){
   const lib = await cargarPdfJs();
   const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const n = Math.min(doc.numPages, MAX_PAGINAS_PDF), out = [];
+  if (doc.numPages > MAX_PAGINAS_PDF) throw new Error(`El PDF tiene ${doc.numPages} páginas. Dividilo en archivos de hasta ${MAX_PAGINAS_PDF} páginas para conservar el anexo completo.`);
+  const n = doc.numPages, out = [];
   for (let k = 1; k <= n; k++){
     avance(k, n);
     const pg = await doc.getPage(k), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(4, 1754 / Math.max(v1.width, v1.height)) });
@@ -649,11 +651,15 @@ function quitarArchivoAnexo(i, k){
 function moverArchivoAnexo(i, k, d){ const fs = editing.valores.anexos[i].archivos, j = k + d; if (j < 0 || j >= fs.length) return; [fs[k], fs[j]] = [fs[j], fs[k]]; repintarAnexos(); }
 function borrarPaginas(pids){ (pids || []).forEach(pid => { delete ANEXO_FULL[pid]; delete ANEXO_THUMB[pid]; ANEXO_DATA_REF.child(pid).remove().catch(() => {}); ANEXO_META_REF.child(pid).remove().catch(() => {}); }); }
 // Páginas que ya no usa ningún contrato (un contrato duplicado comparte los mismos archivos).
+function paginasContrato(c){
+  return [c.valores, ...Object.values(c.versiones || {}).map(v => v.valores)]
+    .flatMap(v => normAnexos(v && v.anexos).flatMap(a => a.archivos.flatMap(f => f.paginas)));
+}
 function paginasHuerfanas(pids, excluirId){
   const usados = new Set();
-  const recolectar = v => normAnexos(v && v.anexos).forEach(a => a.archivos.forEach(f => f.paginas.forEach(p => usados.add(p))));
-  CONTRATOS.forEach(c => { if (c.id !== excluirId && !(editing && c.id === editing.id)) recolectar(c.valores); });
-  if (editing && editing.id !== excluirId) recolectar(editing.valores);
+  const recolectar = c => paginasContrato(c).forEach(p => usados.add(p));
+  CONTRATOS.forEach(c => { if (c.id !== excluirId && !(editing && c.id === editing.id)) recolectar(c); });
+  if (editing && editing.id !== excluirId) recolectar(editing);
   return (pids || []).filter(p => !usados.has(p));
 }
 function setEstadoAnexo(i, txt, err){ const e = document.querySelector(`.anx-box[data-i="${i}"] .anx-estado`); if (e){ e.textContent = txt; e.classList.toggle('err', !!err); } }
@@ -673,7 +679,6 @@ async function subirArchivosAnexo(i, files){
       if (esPdf){
         const r = await paginasDePdf(file, (k, n) => setEstadoAnexo(i, `Procesando ${file.name}: página ${k} de ${n}…`));
         paginas = r.paginas;
-        if (r.total > paginas.length) avisos.push(`"${file.name}" tiene ${r.total} páginas: se cargaron las primeras ${paginas.length}.`);
       } else {
         const full = await reducirImagen(file, 1800, 0.85), th = await reducirImagen(file, 240, 0.6);
         paginas = [{ dataUrl: full.dataUrl, thumb: th.dataUrl }];
@@ -746,6 +751,7 @@ let CONTRATOS = [];
 let editing = null;     // { id|null, estado, creadoEn, creadoPor, valores }
 let saveTimer = null;
 let renderTimer = null;
+let reservaDesdeUrlProcesada = false;
 
 function attachListeners(){
   META_AGENCIA_REF.on('value', s => { AGENCIA_GUARDADA = s.val() || {}; });
@@ -754,6 +760,7 @@ function attachListeners(){
     CONTRATOS = Object.keys(val).map(id => ({ id, ...val[id] })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     document.getElementById('lo').classList.add('hidden');
     pintarLista();
+    abrirDesdeReserva();
   }, err => { handleWriteError(err); document.getElementById('lo').classList.add('hidden'); });
 }
 
@@ -774,6 +781,31 @@ function mostrarVista(v){
 }
 function setTab(tab){ document.getElementById('view-edit').dataset.tab = tab; }
 function volverLista(){ flushSave(); editing = null; mostrarVista('list'); }
+async function abrirDesdeReserva(){
+  const id = new URLSearchParams(location.search).get('reserva');
+  if (!id || reservaDesdeUrlProcesada) return;
+  reservaDesdeUrlProcesada = true;
+  const existente = CONTRATOS.find(c => c.reservaId === id);
+  if (existente){ abrirContrato(existente.id); return; }
+  try {
+    const r = (await db.ref('finanzas/reservas').child(id).once('value')).val();
+    if (!r){ showBanner('La reserva vinculada no está disponible.'); return; }
+    const valores = { ...valoresNuevos(), cl_nombre:r.cliente || '', salida:r.fechaInicio || '',
+      regreso:r.fechaFin || '', ev_detalle:r.concepto || '', pasajeros:r.pasajeros || '', moneda:r.moneda || 'ARS',
+      ref_cot:r.cotizacionCodigo || '' };
+    const propuesta = r.propuestaAceptada;
+    if (propuesta && propuesta.servicios && ['aceptado', 'pagado'].includes(r.estado)){
+      const servicios = Object.values(propuesta.servicios);
+      valores.anexos[0].texto = [`Propuesta N° ${propuesta.codigo || ''}`,
+        propuesta.opcion ? `Opción aceptada: ${propuesta.opcion}` : '',
+        ...servicios.map(item => `- ${item.concepto || item.tipo} · ${item.moneda || propuesta.moneda} ${Number(item.precio || 0).toLocaleString('es-AR')}`),
+      ].filter(Boolean).join('\n');
+    }
+    if (editing) return;
+    editing = { id:null, reservaId:id, estado:'borrador', creadoEn:Date.now(), creadoPor:CURRENT_USER.email, valores };
+    entrarEditor(false);
+  } catch (err){ handleWriteError(err); }
+}
 function nuevoContrato(){
   editing = { id:null, estado:'borrador', creadoEn:Date.now(), creadoPor:CURRENT_USER.email, valores: valoresNuevos() };
   entrarEditor(false);
@@ -785,7 +817,7 @@ function abrirContrato(id){
   v.pagos = normPagos(c.valores && c.valores.pagos);
   v.provs = normProvs(c.valores && c.valores.provs, v.provs);
   v.anexos = c.valores && c.valores.anexos !== undefined ? normAnexos(c.valores.anexos) : valoresNuevos().anexos;
-  editing = { id, estado:c.estado || 'borrador', creadoEn:c.creadoEn || Date.now(), creadoPor:c.creadoPor || '', valores:v };
+  editing = { id, reservaId:c.reservaId, versiones:c.versiones || {}, estado:c.estado || 'borrador', creadoEn:c.creadoEn || Date.now(), creadoPor:c.creadoPor || '', valores:v };
   entrarEditor(false);
 }
 function abrirModelo(){
@@ -813,7 +845,80 @@ function alternarModelo(on){
   if (BLANK) setTab('doc');
   pintarDoc();
 }
-function setEstado(v){ if (editing){ editing.estado = v; programarGuardado(); } }
+function verVersionesContrato(){
+  if (!editing) return;
+  const versiones = Object.values(editing.versiones || {}).sort((a,b) => b.fecha - a.fecha);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'bt-dialog';
+  dialog.setAttribute('aria-label', 'Versiones guardadas del contrato');
+  dialog.innerHTML = '<h2>Versiones guardadas</h2><div></div><form method="dialog"><button class="btn">Cerrar</button></form>';
+  const lista = dialog.querySelector('div');
+  if (!versiones.length) lista.textContent = 'Todavía no hay versiones enviadas o firmadas.';
+  versiones.forEach(v => {
+    const detalle = document.createElement('details'), titulo = document.createElement('summary');
+    titulo.textContent = [new Date(v.fecha).toLocaleString('es-AR'), v.estado, v.usuario].join(' · ');
+    detalle.append(titulo);
+    const plantilla = document.createElement('template');
+    plantilla.innerHTML = v.cuerpo || '';
+    const copia = document.createElement('p');
+    copia.textContent = plantilla.content.textContent.trim();
+    copia.style.whiteSpace = 'pre-line';
+    detalle.append(copia);
+    normAnexos(v.valores && v.valores.anexos).forEach(a => {
+      const anexo = document.createElement('section');
+      const nombre = document.createElement('h3'), texto = document.createElement('p');
+      nombre.textContent = a.titulo;
+      texto.textContent = a.texto;
+      texto.style.whiteSpace = 'pre-line';
+      anexo.append(nombre, texto);
+      detalle.append(anexo);
+      a.archivos.forEach(f => f.paginas.forEach((pid, i) => {
+        const link = document.createElement('button');
+        link.type = 'button'; link.className = 'btn outline small';
+        link.textContent = (f.nombre || 'Anexo') + ' · Página ' + (i + 1);
+        const img = document.createElement('img');
+        img.style.maxWidth = '100%'; img.alt = link.textContent; img.hidden = true;
+        link.addEventListener('click', async () => {
+          try {
+            const url = ANEXO_FULL[pid] || (await ANEXO_DATA_REF.child(pid).once('value')).val()?.dataUrl;
+            if (!url) throw new Error('Anexo no disponible');
+            img.src = url; img.hidden = false;
+          } catch { link.textContent = 'No se pudo abrir el anexo. Reintentar'; }
+        });
+        anexo.append(link, img);
+      }));
+    });
+    lista.append(detalle);
+  });
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+function setEstado(v){
+  if (!editing || editing.estado === v) return;
+  if (v !== 'borrador'){
+    const campos = [['cl_nombre','cliente'], ['cl_doc','DNI o CUIT'], ['destino','destino'], ['salida','salida'], ['regreso','regreso']];
+    const faltan = campos.filter(([k]) => !String(editing.valores[k] || '').trim()).map(([, label]) => label);
+    if (editing.valores.regreso < editing.valores.salida) faltan.push('fecha de regreso posterior a la salida');
+    if (faltan.length){
+      showBanner('Revisá estos datos antes de cambiar el estado: ' + faltan.join(', ') + '.');
+      document.getElementById('sel-estado').value = editing.estado;
+      return;
+    }
+    if ([...document.querySelectorAll('#doc-anexos img[data-pid]')].some(img => !img.complete || !img.naturalWidth)){
+      showBanner('Esperá a que se carguen todos los anexos y revisá el documento.');
+      document.getElementById('sel-estado').value = editing.estado;
+      return;
+    }
+    const confirmar = confirm('¿Guardás una versión del contrato como ' + (v === 'firmado' ? 'firmado' : 'enviado') + '? Revisá antes el contenido y los anexos.');
+    if (!confirmar){ document.getElementById('sel-estado').value = editing.estado; return; }
+    const fecha = Date.now();
+    (editing.versiones ||= {})[fecha] = { estado:v, fecha, usuario:CURRENT_USER.email,
+      valores:JSON.parse(JSON.stringify(editing.valores)), cuerpo:editing.valores.docHtml || cuerpoContrato(editing.valores) };
+  }
+  editing.estado = v;
+  programarGuardado();
+}
 
 // ── FORMULARIO ─────────────────────────────────────────────────────────────
 function campoHTML(c){
@@ -993,7 +1098,8 @@ function tituloDe(v){ return String(v.cl_nombre || '').trim() || String(v.ev_det
 function guardarAhora(){
   saveTimer = null;
   if (!editing || editing.modelo) return;
-  const d = { titulo: tituloDe(editing.valores), estado: editing.estado || 'borrador', valores: editing.valores, creadoEn: editing.creadoEn || Date.now(), creadoPor: editing.creadoPor || CURRENT_USER.email, updatedAt: Date.now(), updatedBy: CURRENT_USER.email };
+  const d = { ...(editing.reservaId ? { reservaId:editing.reservaId } : {}),
+    ...(editing.versiones ? { versiones:editing.versiones } : {}), titulo: tituloDe(editing.valores), estado: editing.estado || 'borrador', valores: editing.valores, creadoEn: editing.creadoEn || Date.now(), creadoPor: editing.creadoPor || CURRENT_USER.email, updatedAt: Date.now(), updatedBy: CURRENT_USER.email };
   const ref = editing.id ? CONT_REF.child(editing.id) : CONT_REF.push();
   if (!editing.id) editing.id = ref.key;
   ref.set(d).then(() => { showBanner(''); setEstadoGuardado('Guardado'); }, handleWriteError);
@@ -1009,7 +1115,7 @@ function duplicarContrato(id){
 function eliminarContrato(id){
   const c = CONTRATOS.find(x => x.id === id);
   if (!c || !confirm(`¿Eliminar el contrato "${c.titulo || 'sin título'}"? No se puede deshacer.`)) return;
-  const pids = normAnexos(c.valores && c.valores.anexos).flatMap(a => a.archivos.flatMap(f => f.paginas));
+  const pids = paginasContrato(c);
   CONT_REF.child(id).remove().then(() => borrarPaginas(paginasHuerfanas(pids, id))).catch(handleWriteError);
 }
 

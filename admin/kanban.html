@@ -369,6 +369,7 @@ AdminNav.mount({ pagina:'kanban', sync:true, extras:[
   <div class="tb-sep"></div>
   <span class="tb-label">Etapa</span>
   <div class="tb-chips" id="tb-cols"></div>
+  <label>Seguimiento <select id="f-seguimiento" onchange="applyFilters()"><option value="">Todos</option><option value="vencido">Vencidos</option><option value="hoy">Para hoy</option></select></label>
   <button class="clear-filters" onclick="clearFilters()">Limpiar</button>
 </div>
 
@@ -436,6 +437,11 @@ AdminNav.mount({ pagina:'kanban', sync:true, extras:[
     <div class="psec">
       <div class="psec-title">Notas</div>
       <label class="fl">Contexto, acuerdos, próximos pasos</label>
+      <div class="bt-grid">
+        <label>Próxima acción<input class="fi" id="p-accion" placeholder="Ej. llamar al contacto"></label>
+        <label>Fecha de seguimiento<input class="fi" id="p-seguimiento" type="date"></label>
+        <label>Responsable<input class="fi" id="p-responsable"></label>
+      </div>
       <textarea class="fta" id="p-notas" placeholder="Escribí lo que necesitás recordar…"></textarea>
     </div>
     <div class="psec">
@@ -755,7 +761,7 @@ function setSyncStatus(status, label) {
 }
 function persist(ref, val) {
   setSyncStatus('loading','Guardando…');
-  ref.set(val).then(()=>setSyncStatus('ok','Sincronizado')).catch(()=>setSyncStatus('err','Error'));
+  return ref.set(val).then(() => { setSyncStatus('ok','Sincronizado'); return true; }, () => { setSyncStatus('err','Error'); return false; });
 }
 // Deja rastro de quién tocó un prospecto por última vez (últimas 20 entradas).
 function stampAudit(p){
@@ -888,6 +894,9 @@ function autoSave() {
   p.name     = document.getElementById('p-name').value.trim() || 'Sin nombre';
   p.sub      = document.getElementById('p-sub').value.trim();
   p.notas    = document.getElementById('p-notas').value;
+  p.accion = document.getElementById('p-accion').value.trim();
+  p.seguimiento = document.getElementById('p-seguimiento').value;
+  p.responsable = document.getElementById('p-responsable').value.trim();
   p.id       = active;
   p.contactos = readContactosFromPanel();
   p.contacto  = firstContactName(p);
@@ -901,9 +910,10 @@ function autoSave() {
   if (card) updateCardDOM(card, p);
 
   stampAudit(p);
-  persist(PREF.child(String(active)), p);
+  const guardado = persist(PREF.child(String(active)), p);
   renderListView(); renderSummaryView();
   updateStats(); applyFilters();
+  return guardado;
 }
 
 function tagBadge(tagObj, size='sm') {
@@ -988,6 +998,12 @@ function buildBoard() {
 function makeCard(p) {
   const d = document.createElement('div');
   d.className = 'card'; d.id = 'card'+p.id;
+  d.tabIndex = 0;
+  d.setAttribute('role', 'button');
+  d.addEventListener('keydown', e => {
+    if (e.target !== d || !['Enter', ' '].includes(e.key)) return;
+    e.preventDefault(); openPanel(p.id);
+  });
   updateCardDOM(d, p);
   const handle = d.querySelector('.drag-handle');
   handle.addEventListener('mousedown', () => { d.draggable = true; });
@@ -1005,8 +1021,9 @@ function webBadge(p) {
 function updateCardDOM(d, p) {
   const seg = getSegObj(p.seg);
   const pri = getPriObj(p.pri);
-  const noteText = p.notas && p.notas.trim()
-    ? p.notas.trim().split('\n')[0].substring(0,50)+(p.notas.length>50?'…':'') : '';
+  const seguimiento = [p.seguimiento, p.accion, p.responsable].filter(Boolean).join(' · ');
+  const noteText = seguimiento || (p.notas && p.notas.trim()
+    ? p.notas.trim().split('\n')[0].substring(0,50)+(p.notas.length>50?'…':'') : '');
 
   // Border color por prioridad
   d.style.borderLeft = `3px solid ${priBarColor(p.pri)}`;
@@ -1036,11 +1053,11 @@ function updateCardDOM(d, p) {
     // Primera vez: construir estructura completa
     d.innerHTML = `
       <div class="drag-handle"><span></span><span></span><span></span></div>
-      <div class="card-name">${p.name||'Sin nombre'}</div>
-      <div class="card-sub">${p.sub||''}</div>
+      <div class="card-name">${escHtml(p.name || 'Sin nombre')}</div>
+      <div class="card-sub">${escHtml(p.sub || '')}</div>
       <div class="card-tags">${tagBadge(seg)}${tagBadge(pri)}${webBadge(p)}</div>
       <div class="card-footer">
-        <div class="card-note-prev" style="display:${noteText?'block':'none'}">${noteText}</div>
+        <div class="card-note-prev" style="display:${noteText?'block':'none'}">${escHtml(noteText)}</div>
         <div class="card-icons">
           ${p.contacto?`<span class="ci" title="Tiene contacto"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>`:''}
           ${noteText?`<span class="ci" title="Tiene notas"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>`:''}
@@ -1143,6 +1160,7 @@ function toggleFilter(set, val) {
 
 function clearFilters() {
   filterSegs.clear(); filterPris.clear(); filterCols.clear();
+  document.getElementById('f-seguimiento').value = '';
   document.getElementById('search-input').value = '';
   document.querySelectorAll('.tb-chip').forEach(c => c.classList.remove('on'));
   applyFilters();
@@ -1153,13 +1171,16 @@ function applyFilters() {
   const hasSegF = filterSegs.size > 0;
   const hasPriF = filterPris.size > 0;
   const hasColF = filterCols.size > 0;
+  const hoy = new Date().toLocaleDateString('sv-SE');
+  const seguimiento = document.getElementById('f-seguimiento').value;
 
   Object.values(S).forEach(p => {
     const matches =
       (!q || p.name.toLowerCase().includes(q) || (p.sub||'').toLowerCase().includes(q) || (p.contacto||'').toLowerCase().includes(q) || (p.contactos||[]).some(c=>[c.nombre, c.cargo, c.email, c.telefono, c.linkedin].join(' ').toLowerCase().includes(q))) &&
       (!hasSegF || filterSegs.has(p.seg)) &&
       (!hasPriF || filterPris.has(p.pri)) &&
-      (!hasColF || filterCols.has(p.col));
+      (!hasColF || filterCols.has(p.col)) &&
+      (!seguimiento || (p.seguimiento && (seguimiento === 'hoy' ? p.seguimiento === hoy : p.seguimiento < hoy)));
 
     const card = document.getElementById('card'+p.id);
     if (card) card.classList.toggle('filtered-out', !matches);
@@ -1314,6 +1335,9 @@ function refreshPanel() {
   document.getElementById('p-sub').value     = p.sub  || '';
   document.getElementById('p-notas').value   = p.notas    || '';
 
+  document.getElementById('p-accion').value = p.accion || '';
+  document.getElementById('p-seguimiento').value = p.seguimiento || '';
+  document.getElementById('p-responsable').value = p.responsable || '';
   // Contactos estructurados
   migrateContacto(p);
   renderContactos(p.contactos);
@@ -1403,17 +1427,22 @@ function refreshConvertirReservaUI(p){
   const sec = document.getElementById('p-reserva-sec');
   const body = document.getElementById('p-reserva-body');
   if (!sec || !body || !p) return;
-  if (p.reservaId){
-    sec.style.display = '';
-    body.innerHTML = `<a class="add-tag-btn" href="gestioninterna.html?reserva=${encodeURIComponent(p.reservaId)}" style="display:inline-block;text-decoration:none">Ver reserva en Finanzas →</a>`;
-  } else if (p.col === 5){
-    sec.style.display = '';
-    body.innerHTML = `<button type="button" class="add-tag-btn" onclick="convertirAReserva()">+ Convertir a reserva</button>`;
-  } else {
-    sec.style.display = 'none';
-    body.innerHTML = '';
-  }
+  sec.style.display = '';
+  const query = new URLSearchParams({ prospecto:String(p.id), cliente:p.name || '', reserva:p.reservaId || '' });
+  body.innerHTML = `<a class="add-tag-btn" href="cotizador.html?${escHtml(query.toString())}" onclick="abrirCotizacionesProspecto(event)">Ver cotizaciones del prospecto</a>`
+    + (p.reservaId ? ` <a class="add-tag-btn" href="gestioninterna.html?reserva=${encodeURIComponent(p.reservaId)}">Ver reserva</a>` :
+      p.col === 5 ? ' <button type="button" class="add-tag-btn" onclick="convertirAReserva()">+ Convertir a reserva</button>' : '');
 }
+
+async function abrirCotizacionesProspecto(event){
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const p = S[active];
+  if (!p || !await autoSave()) return;
+  const query = new URLSearchParams({ prospecto:String(p.id), cliente:p.name || '', reserva:p.reservaId || '' });
+  window.location.href = 'cotizador.html?' + query.toString();
+}
+
 function convertirAReserva(){
   if (!active || !S[active]) return;
   const p = S[active];
@@ -1427,11 +1456,13 @@ function convertirAReserva(){
     prospectoId: String(active),
     updatedAt: Date.now(), updatedBy: CURRENT_USER_EMAIL,
   };
-  const ref = FINANZAS_RESERVAS_REF.push();
-  ref.set(nueva).then(() => {
+  const ref = FINANZAS_RESERVAS_REF.child('prospecto-' + active);
+  ref.transaction(actual => actual || nueva, undefined, false).then(async res => {
+    if (!res.committed) throw new Error('No se pudo guardar la reserva');
+
     p.reservaId = ref.key;
     stampAudit(p);
-    persist(PREF.child(String(active)), p);
+    if (!await persist(PREF.child(String(p.id)), p)) throw new Error('No se pudo vincular el prospecto');
     refreshConvertirReservaUI(p);
     window.location.href = 'gestioninterna.html?reserva=' + encodeURIComponent(ref.key);
   }).catch(err => {
@@ -1452,6 +1483,9 @@ function savePanel() {
   p.name     = document.getElementById('p-name').value.trim() || 'Sin nombre';
   p.sub      = document.getElementById('p-sub').value.trim();
   p.notas    = document.getElementById('p-notas').value;
+  p.accion = document.getElementById('p-accion').value.trim();
+  p.seguimiento = document.getElementById('p-seguimiento').value;
+  p.responsable = document.getElementById('p-responsable').value.trim();
   p.id       = active;
 
   // Leer contactos estructurados

@@ -896,7 +896,20 @@ function attachListeners(){
 function openFromParam(){
   if (openedFromParam) return;
   const id = new URLSearchParams(location.search).get('c');
-  if (!id){ openedFromParam = true; return; }
+  if (!id){
+    openedFromParam = true;
+    const origen = new URLSearchParams(location.search);
+    if (origen.has('prospecto')){
+      const existentes = COTS.filter(c => String(c.prospectoId || '') === origen.get('prospecto'));
+      const bloque = document.createElement('section');
+      bloque.className = 'bt-workflow';
+      bloque.innerHTML = `<strong>Prospecto · ${escHtml(origen.get('cliente'))}</strong>
+        <button type="button" class="new-btn outline" onclick="nuevaCotizacion()">Crear cotización</button>
+        ${existentes.map(c => `<a href="?c=${encodeURIComponent(c.id)}">${escHtml(c.codigo)} · ${escHtml(c.titulo || c.cliente)}</a>`).join(' ')}`;
+      document.getElementById('view-list').prepend(bloque);
+    }
+    return;
+  }
   if (!COTS.some(c => c.id === id)) return;
   openedFromParam = true;
   abrirCotizacion(id);
@@ -1332,9 +1345,28 @@ function renderList(){
 // Acciones rápidas desde el listado
 function rapVista(id){ abrirCotizacion(id); setTimeout(() => abrirDeck(false), 50); }
 function rapDuplicar(id){ abrirCotizacion(id); setTimeout(() => duplicarCotizacion(), 50); }
+function datosEstadoCotizacion(c, estado){
+  const fecha = Date.now();
+  const up = { estado, estadoDesde:fecha };
+  if (estado === c.estado || !['enviada', 'aceptada'].includes(estado)) return up;
+  const { versiones, id, reservaId, ...datos } = c;
+  up.versiones = { ...versiones, [fecha]:{ estado, fecha, usuario:CURRENT_USER.email, datos:clonar(datos) } };
+  return up;
+}
+function cambiarEstadoCotizacion(estado){
+  Object.assign(editing.data, datosEstadoCotizacion(editing.data, estado));
+  markDirty();
+  renderEditor();
+  renderList();
+}
+function abrirVersionCotizacion(fecha){
+  const v = (editing.data.versiones || {})[fecha];
+  if (!v) return;
+  abrirDeck(false, normalizar(clonar(v.datos))).catch(handleWriteError);
+}
 function rapEstado(id, v){
   const c = COTS.find(x => x.id === id); if (!c) return;
-  const up = { estado: v, estadoDesde: Date.now(), updatedAt: Date.now(), updatedBy: CURRENT_USER.email };
+  const up = { ...datosEstadoCotizacion(c, v), updatedAt: Date.now(), updatedBy: CURRENT_USER.email };
   Object.assign(c, up); renderList();
   COT_REF.child(id).update(up).catch(handleWriteError);
 }
@@ -1392,7 +1424,7 @@ function cambiarPrefijo(){
 // Código por segmento: prefijo (Corp / Grup / Vac) y el número siguiente de ese segmento (Corp 04, Vac 03)
 const PREF_SEG = { corp: 'Corp', grup: 'Grup', vac: 'Vac' };
 function codigoSegmento(seg){
-  const pre = PREF_SEG[seg], re = new RegExp('^' + pre + '\s*(\d+)', 'i');
+  const pre = PREF_SEG[seg], re = new RegExp('^' + pre + '\\s*(\\d+)', 'i');
   let n = 0; COTS.forEach(c => { const m = re.exec(String(c.codigo || '').trim()); if (m) n = Math.max(n, +m[1]); });
   let cod; do { n++; cod = pre + ' ' + String(n).padStart(2, '0'); } while (codigoEnUso(cod));
   return cod;
@@ -1405,6 +1437,12 @@ function nuevaCotizacion(seg){
     data.codigo = PREF_SEG[seg] ? codigoSegmento(seg) : codigoNuevo(res.snapshot.val());
     if (seg === 'vac') data.vacacional = true;
     data.creadoPorEmail = miContacto();
+    const origen = new URLSearchParams(location.search);
+    if (/^[\w-]+$/.test(origen.get('prospecto') || '') && CURRENT_USER.rol !== 'cotizador'){
+      data.prospectoId = origen.get('prospecto');
+      data.cliente = origen.get('cliente') || '';
+      if (/^[\w-]+$/.test(origen.get('reserva') || '')) data.reservaId = origen.get('reserva');
+    }
     const ref = COT_REF.push();
     return ref.set(data).then(() => {
       COTS = COTS.filter(c => c.id !== ref.key).concat([{ id: ref.key, ...data }]);
@@ -1529,7 +1567,8 @@ function renderEditor(){
       <div class="side">
         <div class="card">
           <h3>Estado</h3>
-          <select class="fsel" onchange="setCampo('estadoDesde',Date.now());setCampo('estado',this.value);renderList()">${selOpts(Object.keys(ESTADOS_COT),Object.values(ESTADOS_COT),c.estado)}</select>
+          <select class="fsel" aria-label="Estado de la cotización" onchange="cambiarEstadoCotizacion(this.value)">${selOpts(Object.keys(ESTADOS_COT),Object.values(ESTADOS_COT),c.estado)}</select>
+          ${Object.keys(c.versiones || {}).length ? `<details><summary>Versiones guardadas</summary>${Object.entries(c.versiones).sort(([a],[b]) => b-a).map(([fecha,v]) => `<button type="button" class="new-btn outline" onclick="abrirVersionCotizacion(${Number(fecha)})">${escHtml(ESTADOS_COT[v.estado])} · ${escHtml(new Date(v.fecha).toLocaleString('es-AR'))}</button>`).join('')}</details>` : ''}
           ${c.reservaId ? `<p class="card-hint" style="margin:10px 0 0">Ya convertida en reserva.</p>` : ''}
           <label class="check-row" style="margin:10px 0 0"><input type="checkbox" ${c.vacacional ? 'checked' : ''} onchange="setCampo('vacacional',this.checked);renderEditor()"> Cotización vacacional</label>
         </div>
@@ -3398,7 +3437,7 @@ function duplicarCotizacion(){
     Object.assign(copia, {
       codigo: codigoNuevo(res.snapshot.val()),
       titulo: (copia.titulo ? copia.titulo + ' ' : '') + '(copia)',
-      estado:'borrador', reservaId:'', fechaCreacion: todayISO(),
+      estado:'borrador', reservaId:'', versiones:{}, fechaCreacion: todayISO(),
       creadoPor: CURRENT_USER.email, creadoPorNombre: CURRENT_USER.nombre, creadoPorEmail: miContacto(),
       updatedAt: Date.now(), updatedBy: CURRENT_USER.email,
     });
@@ -3517,66 +3556,120 @@ function copiarTablaContador(){
 // ítems cotizados = precio de venta; costos = costo neto. Solo pasan los
 // servicios tildados de lo incluido + la opción que eligió el cliente (+ los
 // adicionales, si los contrató).
-function convertirEnReserva(){
+async function convertirEnReserva(){
   // La cuenta cotizador crea la reserva a su nombre y la gestiona desde "Mis reservas"
   const esCot = CURRENT_USER.rol === 'cotizador', destino = id => (esCot ? 'mis-reservas.html?reserva=' : 'gestioninterna.html?reserva=') + encodeURIComponent(id);
   const c = editing.data;
+  if (!c.reservaId && c.prospectoId && !esCot){
+    try {
+      const p = (await db.ref('kanban/prospectos').child(c.prospectoId).once('value')).val();
+      if (editing?.data !== c) return;
+      if (p && p.reservaId) c.reservaId = p.reservaId;
+    } catch (err){ handleWriteError(err); return; }
+  }
   if (c.reservaId){
     flushSave().finally(() => { location.href = destino(c.reservaId); });
     return;
   }
   if (!String(c.cliente).trim()){ alert('Cargá el cliente antes de convertir la cotización en reserva.'); return; }
   const ops = opcionesDe(c);
-  let elegida = '';
-  if (ops.length){
-    const r = prompt(`La cotización tiene ${ops.length} opciones:\n${ops.map(o => '· ' + nombreOpcion(c, o)).join('\n')}\n\n¿Cuál eligió el cliente? Escribí la letra:`, c.opcionElegida || ops[0]);
-    if (r === null) return;
-    elegida = r.trim().toUpperCase();
-    if (!ops.includes(elegida)){ alert(`"${r}" no es una de las opciones (${ops.join(', ')}).`); return; }
-  }
-  const adic = srvActivos(c).filter(s => modoDe(s) === 'adicional');
-  const conAdic = adic.length > 0 && confirm(`Adicionales opcionales cotizados:\n${adic.map(s => '· ' + (s.concepto || s.tipo)).join('\n')}\n\n¿El cliente los contrató?\nAceptar: se suman a la reserva. Cancelar: quedan afuera.`);
-  const elegidos = srvActivos(c).filter(s => modoDe(s) === 'incluido' || (elegida && modoDe(s) === elegida) || (conAdic && modoDe(s) === 'adicional'));
-  if (!elegidos.length){ alert('No hay servicios tildados para pasar a la reserva.'); return; }
-  const estadoReserva = c.estado === 'aceptada' ? 'aceptado' : 'cotizado';
-  if (!confirm(`Se va a crear una reserva en Gestión interna para ${c.cliente}${elegida ? ' (' + nombreOpcion(c, elegida) + ')' : ''}, con ${elegidos.length} servicio(s) como ítems cotizados y costos, en estado "${estadoReserva === 'aceptado' ? 'Aceptado' : 'Cotizado'}". ¿Continuar?`)) return;
-  c.opcionElegida = elegida;
-
-  const cotizado = {}, costos = {};
-  elegidos.forEach(s => {
-    const m = s.moneda || c.moneda;
-    const tc = m !== c.moneda ? (num(c.tipoCambio) || '') : '';
-    const concepto = [s.concepto, s.vuelos ? rutaVuelos(s.vuelos) : '', sinNegrita(s.detalle)].filter(Boolean).join(' — ').slice(0, 300);
-    // Hotel por tipo de habitación: un ítem cotizado y un costo por cada tipo, para ver el detalle en la reserva.
-    const lineas = lineasServicio(s, concepto);
-    lineas.forEach(l => {
-      cotizado[RESERVAS_REF.push().key] = { tipo: s.tipo||'Otro', concepto: l.concepto, monto: l.precio, moneda: m, tipoCambio: tc };
-      costos[RESERVAS_REF.push().key] = {
-        tipo: s.tipo||'Otro', proveedor: s.proveedor||'', concepto: l.concepto, monto: l.costo, moneda: m, tipoCambio: tc,
-        medio:'otro', fechaEmision:'', fechaVencimiento:'', fechaPago:'', pagado:false,
-      };
-    });
+  const servicios = srvActivos(c);
+  const modal = document.createElement('dialog');
+  modal.className = 'bt-dialog';
+  modal.setAttribute('aria-label', 'Revisar servicios para la reserva');
+  modal.innerHTML = `<form method="dialog">
+    <h2>Revisar servicios para la reserva</h2>
+    ${ops.length ? `<label>Opción elegida <select name="opcion">${ops.map(o => `<option value="${escHtml(o)}" ${c.opcionElegida === o ? 'selected' : ''}>${escHtml(nombreOpcion(c, o))}</option>`).join('')}</select></label>` : ''}
+    <div aria-label="Servicios">${servicios.map((s, i) => `<label class="bt-service" data-modo="${escHtml(modoDe(s))}">${modoDe(s) === 'adicional' ? `<input type="checkbox" name="adicional" value="${i}">` : ''}<span>${escHtml(s.concepto || s.tipo)}<small>${fmtMoney(s.precio, s.moneda || c.moneda)} · Costo ${fmtMoney(s.costo, s.moneda || c.moneda)}</small></span></label>`).join('')}</div>
+    ${c.tipoCambio ? `<p>Tipo de cambio · ${escHtml(c.tipoCambio)}</p>` : ''}
+    <p role="status" class="bt-message"></p>
+    <div class="bt-actions"><button class="new-btn outline" value="cancel">Cancelar</button><button class="new-btn" value="crear">Crear reserva</button></div>
+  </form>`;
+  const form = modal.querySelector('form');
+  const opcion = () => form.elements.opcion?.value || '';
+  const mostrar = () => modal.querySelectorAll('[data-modo]').forEach(row => {
+    row.hidden = !['incluido', 'adicional', opcion()].includes(row.dataset.modo);
   });
-  const nueva = {
-    codigo:'', cliente: String(c.cliente).trim(), concepto: c.titulo || c.destino || '',
-    servicios: [...new Set(elegidos.map(s => s.tipo).filter(Boolean))], servicioOtroTexto:'',
-    moneda: c.moneda, estado: estadoReserva,
-    fechaCotizacion: c.fechaCreacion || todayISO(), fechaInicio: c.fechaInicio||'', fechaFin: c.fechaFin||'',
-    pasajeros: c.pasajeros || '',
-    notas: [`Generada desde la cotización ${c.codigo}.`, elegida ? `Opción elegida: ${nombreOpcion(c, elegida)}.` : '',
-      adic.length && !conAdic ? `Adicionales cotizados y no contratados: ${adic.map(s => s.concepto || s.tipo).join(', ')}.` : ''].filter(Boolean).join(' '),
-    pagos:{}, reparto:{}, comprobantes:{}, costos, cotizado, facturacion:{}, pasajeroIds:{},
-    cotizacionId: editing.id, cotizacionCodigo: c.codigo,
-    updatedAt: Date.now(), updatedBy: CURRENT_USER.email,
-    ...(esCot ? { creadoPor: CURRENT_USER.email, creadoEn: Date.now() } : {}),
-  };
-  const ref = RESERVAS_REF.push();
-  flushSave()
-    .then(() => asignarCodigoReserva())
-    .then(codigo => { nueva.codigo = codigo; return ref.set(nueva); })
-    .then(() => { c.reservaId = ref.key; return saveNow(); })
-    .then(() => { location.href = destino(ref.key); })
-    .catch(handleWriteError);
+  form.addEventListener('change', mostrar);
+  form.addEventListener('submit', e => {
+    if (e.submitter?.value !== 'crear') return;
+    e.preventDefault();
+    const adicionales = new Set(new FormData(form).getAll('adicional'));
+    const elegida = opcion();
+    const elegidos = servicios.filter((s, i) => modoDe(s) === 'incluido' || modoDe(s) === elegida || adicionales.has(String(i)));
+    if (!elegidos.length){ modal.querySelector('[role=status]').textContent = 'Elegí al menos un servicio.'; return; }
+    modal.close();
+    crearReservaDesdeCotizacion(c, elegida, elegidos, destino);
+  });
+  modal.addEventListener('close', () => modal.remove(), { once:true });
+  document.body.append(modal);
+  mostrar();
+  modal.showModal();
+}
+
+let creandoReservaDesdeCotizacion = false;
+async function crearReservaDesdeCotizacion(c, elegida, elegidos, destino){
+  if (creandoReservaDesdeCotizacion) return;
+  creandoReservaDesdeCotizacion = true;
+  try {
+    const id = editing.id, esCot = CURRENT_USER.rol === 'cotizador';
+    const adic = srvActivos(c).filter(s => modoDe(s) === 'adicional' && !elegidos.includes(s));
+    const estadoReserva = c.estado === 'aceptada' ? 'aceptado' : 'cotizado';
+    const cotizado = {}, costos = {}, serviciosPropuesta = [];
+    elegidos.forEach(s => {
+      const m = s.moneda || c.moneda;
+      const tc = m !== c.moneda ? (num(c.tipoCambio) || '') : '';
+      const concepto = [s.concepto, s.vuelos ? rutaVuelos(s.vuelos) : '', sinNegrita(s.detalle)].filter(Boolean).join(' — ').slice(0, 300);
+      // Hotel por tipo de habitación: un ítem cotizado y un costo por cada tipo, para ver el detalle en la reserva.
+      const lineas = lineasServicio(s, concepto);
+      lineas.forEach(l => {
+        serviciosPropuesta.push({ tipo:s.tipo || 'Otro', concepto:l.concepto, precio:l.precio, moneda:m });
+        cotizado[RESERVAS_REF.push().key] = { tipo: s.tipo||'Otro', concepto: l.concepto, monto: l.precio, moneda: m, tipoCambio: tc };
+        costos[RESERVAS_REF.push().key] = {
+          tipo: s.tipo||'Otro', proveedor: s.proveedor||'', concepto: l.concepto, monto: l.costo, moneda: m, tipoCambio: tc,
+          medio:'otro', fechaEmision:'', fechaVencimiento:'', fechaPago:'', pagado:false,
+        };
+      });
+    });
+    const nueva = {
+      codigo:'', cliente: String(c.cliente).trim(), concepto: c.titulo || c.destino || '',
+      servicios: [...new Set(elegidos.map(s => s.tipo).filter(Boolean))], servicioOtroTexto:'',
+      moneda: c.moneda, estado: estadoReserva,
+      fechaCotizacion: c.fechaCreacion || todayISO(), fechaInicio: c.fechaInicio||'', fechaFin: c.fechaFin||'',
+      pasajeros: c.pasajeros || '',
+      notas: [`Generada desde la cotización ${c.codigo}.`, elegida ? `Opción elegida: ${nombreOpcion(c, elegida)}.` : '',
+        adic.length ? `Adicionales cotizados y no contratados: ${adic.map(s => s.concepto || s.tipo).join(', ')}.` : ''].filter(Boolean).join(' '),
+      pagos:{}, reparto:{}, comprobantes:{}, costos, cotizado, facturacion:{}, pasajeroIds:{},
+      cotizacionId: id, cotizacionCodigo: c.codigo,
+      ...(c.prospectoId ? { prospectoId:c.prospectoId } : {}),
+      propuestaAceptada:{ codigo:c.codigo, opcion:elegida, fecha:Date.now(), moneda:c.moneda, tipoCambio:num(c.tipoCambio), servicios:serviciosPropuesta },
+      updatedAt: Date.now(), updatedBy: CURRENT_USER.email,
+      ...(esCot ? { creadoPor: CURRENT_USER.email, creadoEn: Date.now() } : {}),
+    };
+    const rid = !esCot && c.prospectoId ? 'prospecto-' + c.prospectoId : 'cot-' + id;
+    await flushSave();
+    const codigo = await asignarCodigoReserva();
+    nueva.codigo = codigo;
+    const enlace = { reservaId:rid, opcionElegida:elegida };
+    if (esCot){
+      await db.ref().update({
+        ['finanzas/reservas/' + rid]:nueva,
+        ['finanzas/cotizaciones/' + id + '/reservaId']:rid,
+        ['finanzas/cotizaciones/' + id + '/opcionElegida']:elegida,
+      });
+    } else {
+      const res = await RESERVAS_REF.child(rid).transaction(actual => actual || nueva, undefined, false);
+      if (!res.committed) throw new Error('No se pudo crear la reserva');
+      const cambios = {
+        ['finanzas/cotizaciones/' + id + '/reservaId']:enlace.reservaId,
+        ['finanzas/cotizaciones/' + id + '/opcionElegida']:enlace.opcionElegida,
+      };
+      if (c.prospectoId) cambios['kanban/prospectos/' + c.prospectoId + '/reservaId'] = rid;
+      await db.ref().update(cambios);
+    }
+    location.href = destino(rid);
+  } catch (err){ handleWriteError(err); }
+  finally { creandoReservaDesdeCotizacion = false; }
 }
 
 // ── PROPUESTA (páginas A4 vertical → PDF) ───────────────────────────────────────────────
@@ -4427,8 +4520,9 @@ function detectarDesbordes(){
   });
   return out;
 }
-async function abrirDeck(imprimir){
-  const c = editing.data;
+let propuestaEnVista = null;
+async function abrirDeck(imprimir, version){
+  const c = version || editing.data;
   if (sumarServicios(c, srvActivos(c)).faltaTC && !confirm('Hay servicios en otra moneda sin T.C. de referencia: quedan fuera del total de la propuesta. ¿Continuar igual?')) return;
   flushSave().catch(()=>{});
   await cargarImagenFull(portadaId(c));
@@ -4439,7 +4533,8 @@ async function abrirDeck(imprimir){
   document.getElementById('deck-modal').classList.add('open');
   deck.style.zoom = 1;
   DECK_MODO = 'propuesta';
-  document.getElementById('deck-titulo').textContent = 'Vista previa de la propuesta';
+  propuestaEnVista = c;
+  document.getElementById('deck-titulo').textContent = version ? 'Versión guardada de la propuesta' : 'Vista previa de la propuesta';
   deck.innerHTML = buildSlides(c);
   DESBORDES = detectarDesbordes();
   const uno = DESBORDES.length === 1;
@@ -4454,7 +4549,7 @@ async function abrirDeck(imprimir){
 }
 function cerrarDeck(){ document.getElementById('deck-modal').classList.remove('open'); }
 function imprimirDeck(){
-  const c = editing.data;
+  const c = DECK_MODO === 'propuesta' && propuestaEnVista ? propuestaEnVista : editing.data;
   if (DESBORDES.length && !confirm(`${DECK_MODO === 'flyer' ? 'El flyer' : 'La propuesta'} tiene texto que se va a cortar (página ${DESBORDES.join(', ')}). ¿Descargar igual?`)) return;
   const tituloOriginal = document.title;
   // Chrome usa el título del documento como nombre sugerido del PDF.

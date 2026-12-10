@@ -172,7 +172,18 @@
       if (act){ cerrar(false); var x = estado.extras[+act.dataset.i]; if (x && x.onClick) x.onClick(); return; }
       if (e.target.closest && e.target.closest('.adm-dr-link')) cerrar(false);
     });
-    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && dr.classList.contains('open')) cerrar(true); });
+    document.addEventListener('keydown', function(e){
+      if (!dr.classList.contains('open')) return;
+      if (e.key === 'Escape'){ cerrar(true); return; }
+      if (e.key !== 'Tab') return;
+      var controles = Array.from(dr.querySelectorAll('a[href], button, select')).filter(function(el){
+        return !el.disabled && el.getClientRects().length;
+      });
+      if (!controles.length) return;
+      var destino = e.shiftKey ? controles[controles.length - 1] : controles[0];
+      var borde = e.shiftKey ? controles[0] : controles[controles.length - 1];
+      if (document.activeElement === borde || !dr.contains(document.activeElement)){ e.preventDefault(); destino.focus(); }
+    });
     window.addEventListener('resize', function(){ if (window.innerWidth > 900) cerrar(false); });
 
     pintarExtras();
