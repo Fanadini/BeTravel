@@ -586,6 +586,7 @@ function borrarRespuesta(rid){
   const g = GRUPOS[GID_ABIERTO]; const r = g.respuestas[rid];
   if (!confirm(`Eliminar la respuesta de ${r.nombre} ${r.apellido}?`)) return;
   const up = { [`${GID_ABIERTO}/pendientesConfirmacion/${rid}`]: null }; up[`${GID_ABIERTO}/respuestas/${rid}`] = null; up[`${GID_ABIERTO}/vinculos/${rid}`] = null;
+  up[`${GID_ABIERTO}/regresosDiferidos/${rid}`] = null;
   Object.entries(g.vinculos || {}).forEach(([a, b]) => { if (b === rid) up[`${GID_ABIERTO}/vinculos/${a}`] = null; });
   Object.entries(g.habitaciones || {}).forEach(([hid, h]) => { if (h.pasajeros && h.pasajeros[rid]) up[`${GID_ABIERTO}/habitaciones/${hid}/pasajeros/${rid}`] = null; });
   GRUPOS_REF.update(up).catch(handleWriteError);
@@ -1588,15 +1589,29 @@ function htmlResumen(g){
     + `<div style="margin:8px 0 2px"><button class="btn small" onclick="exportarAssistCard()" title="Excel con los datos de los pasajeros que necesitan assist card">Descargar listado para assist card (${n - sinAst.length})</button></div>`
     + aviso(cuenta.sin, `${cuenta.sin} sin fecha de nacimiento: no se pueden clasificar.`, 'warn', vs('Sin fecha de nacimiento', ids.filter(id => !resps[id].nacimiento))) + `</div>`;
 
-  // Vuelos: pasajeros que necesitan aéreo = todos menos los marcados "No incluye aéreo"; separados por tipo
-  const vuelo = { ADT:0, CHD:0, INF:0, sin:0, noNecesitan:0 }, vIds = { ADT:[], CHD:[], INF:[], sin:[], no:[] };
-  ids.forEach(id => { if (((g.cobros || {})[id] || {}).sinAereo){ vuelo.noNecesitan++; vIds.no.push(id); return; } const t = tipoPax(g, id, resps[id], ref).t; t ? (vuelo[t]++, vIds[t].push(id)) : (vuelo.sin++, vIds.sin.push(id)); });
-  html += `<div class="card"><h3>Vuelos</h3><div class="hint" style="margin:0 0 6px">Pasajeros que necesitan pasaje aéreo, por tipo.</div>`
-    + fila('Adultos (ADT)', vuelo.ADT, vs('Necesitan vuelo · ADT', vIds.ADT)) + fila('Niños (CHD)', vuelo.CHD, vs('Necesitan vuelo · CHD', vIds.CHD)) + fila('Infantes (INF)', vuelo.INF, vs('Necesitan vuelo · INF', vIds.INF))
-    + `<div class="ocu"><div class="nom"><strong>Total que necesitan vuelo</strong></div><div style="display:flex;align-items:center;gap:10px"><strong>${vuelo.ADT + vuelo.CHD + vuelo.INF + vuelo.sin}</strong>${vs('Necesitan vuelo', [...vIds.ADT, ...vIds.CHD, ...vIds.INF, ...vIds.sin]) ? `<button class="btn outline small" onclick="${vs('Necesitan vuelo', [...vIds.ADT, ...vIds.CHD, ...vIds.INF, ...vIds.sin])}">Ver</button>` : ''}</div></div>`
-    + fila('No necesitan vuelo', vuelo.noNecesitan, vs('No necesitan vuelo', vIds.no))
-    + aviso(vuelo.sin, `${vuelo.sin} sin fecha de nacimiento: sumados al total pero sin tipo.`, 'warn', vs('Sin fecha de nacimiento', vIds.sin))
-    + aviso(vuelo.noNecesitan, 'Son los marcados "No incluye aéreo" en su ficha.', '') + `</div>`;
+  const grupoGeneral = [], diferidos = [], sinAereo = [];
+  ids.forEach(id => {
+    if (((g.cobros || {})[id] || {}).sinAereo) sinAereo.push(id);
+    else if (regresoDiferido(g, id)) diferidos.push(id);
+    else grupoGeneral.push(id);
+  });
+  const seccionVuelo = (titulo, pasajeros) => {
+    const tipos = { ADT:[], CHD:[], INF:[], sin:[] };
+    pasajeros.forEach(id => tipos[tipoPax(g, id, resps[id], ref).t || 'sin'].push(id));
+    return fila(`<strong>${titulo}</strong>`, pasajeros.length, vs(titulo, pasajeros))
+      + (pasajeros.length ? [
+        ['ADT', 'Adultos (ADT)'], ['CHD', 'Niños (CHD)'], ['INF', 'Infantes (INF)'], ['sin', 'Sin clasificar']
+      ].filter(([tipo]) => tipo !== 'sin' || tipos.sin.length).map(([tipo, etiqueta]) =>
+        fila(etiqueta, tipos[tipo].length, vs(`${titulo} · ${etiqueta}`, tipos[tipo]))
+      ).join('') : '');
+  };
+  const necesitanVuelo = [...grupoGeneral, ...diferidos];
+  html += `<div class="card"><h3>Vuelos</h3><div class="hint" style="margin:0 0 6px">Pasajeros que necesitan pasaje aéreo, según el regreso.</div>`
+    + seccionVuelo('Grupo general', grupoGeneral)
+    + seccionVuelo('Regreso diferido', diferidos)
+    + fila('<strong>Total que necesitan vuelo</strong>', necesitanVuelo.length, vs('Necesitan vuelo', necesitanVuelo))
+    + fila('No necesitan vuelo', sinAereo.length, vs('No necesitan vuelo', sinAereo))
+    + aviso(sinAereo.length, 'Son los marcados "No incluye aéreo" en su ficha.', '') + `</div>`;
 
   // Habitaciones confirmadas = guardadas y completas (con todos sus ocupantes); Single basta con una persona
   const estado = {};   // tipo -> { total, completas }
@@ -1890,6 +1905,14 @@ function guardarFicha(rid){
   if (!Object.keys(upd).length){ editarFicha(rid, false); return; }
   GRUPOS_REF.child(`${GID_ABIERTO}/respuestas/${rid}`).update(upd).then(() => editarFicha(rid, false), handleWriteError);
 }
+function regresoDiferido(g, rid){ return (g.regresosDiferidos || {})[rid] === true; }
+function guardarRegresoDiferido(rid, input){
+  const diferido = input.checked;
+  GRUPOS_REF.child(`${GID_ABIERTO}/regresosDiferidos/${rid}`).set(diferido ? true : null).catch(err => {
+    input.checked = !diferido;
+    handleWriteError(err);
+  });
+}
 function verRespuesta(rid){
   modalVivo(() => verRespuesta(rid));
   const g = GRUPOS[GID_ABIERTO], r = g.respuestas[rid]; if (!r) return;
@@ -1897,7 +1920,8 @@ function verRespuesta(rid){
   const rows = edit
     ? `<div id="ficha-edit" style="display:grid;gap:8px">${camposFichaEditables(g).map(c => `<label style="display:grid;gap:3px;font-size:12px"><span class="hint" style="margin:0">${esc(c.etiqueta)}</span>${campoEditHtml(g, r, c)}</label>`).join('')}</div><div class="row-btns" style="margin:10px 0"><button class="btn small" onclick="guardarFicha('${esc(rid)}')">Guardar cambios</button><button class="btn outline small" onclick="editarFicha('${esc(rid)}', false)">Cancelar</button></div>`
     : `<dl class="det">${columnasForm(g).filter(c => r[c.id] != null && r[c.id] !== '').map(c => `<dt>${esc(c.etiqueta)}</dt><dd>${esc(valorTxt(r, c))}</dd>`).join('')}<dt>Enviado</dt><dd>${esc(r.ts ? new Date(r.ts).toLocaleString('de-DE') : '')}</dd></dl><div class="row-btns" style="margin:0 0 10px"><button class="btn outline small" onclick="editarFicha('${esc(rid)}', true)">Editar datos</button></div>`;
-  document.getElementById('modal-root').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)cerrarModal()"><div class="modal"><h3>${esc(r.nombre)} ${esc(r.apellido)}</h3>${pendiente ? '<span class="pill warn">Pendiente de confirmar</span>' : ''}${rows}${edit ? '' : `<div class="row-btns" style="margin-bottom:10px"><button class="btn outline small" onclick="cambiarConfirmacion('${esc(rid)}', ${!pendiente}, this)">${pendiente ? 'Incorporar al grupo' : 'Marcar como pendiente'}</button></div>`}${pendiente ? notaFichaHtml(rid) : tipoFichaHtml(rid, r) + notaFichaHtml(rid) + assistFichaHtml(rid) + medioFichaHtml(rid, r) + cobroFichaHtml(rid, r) + vincHtml(rid, r) + cuotasFichaHtml(rid, r) + pagosFichaHtml(rid)}<div class="row-btns" style="justify-content:space-between"><button class="btn danger small" onclick="borrarRespuesta('${esc(rid)}')">Eliminar respuesta</button><button class="btn small" onclick="cerrarModal()">Cerrar</button></div></div></div>`;
+  const regreso = `<div style="margin:0 0 10px"><label class="chk"><input type="checkbox" ${regresoDiferido(g, rid) ? 'checked' : ''} onchange="guardarRegresoDiferido('${esc(rid)}',this)"> Regreso diferido</label></div>`;
+  document.getElementById('modal-root').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)cerrarModal()"><div class="modal"><h3>${esc(r.nombre)} ${esc(r.apellido)}</h3>${pendiente ? '<span class="pill warn">Pendiente de confirmar</span>' : ''}${rows}${edit ? '' : regreso}${edit ? '' : `<div class="row-btns" style="margin-bottom:10px"><button class="btn outline small" onclick="cambiarConfirmacion('${esc(rid)}', ${!pendiente}, this)">${pendiente ? 'Incorporar al grupo' : 'Marcar como pendiente'}</button></div>`}${pendiente ? notaFichaHtml(rid) : tipoFichaHtml(rid, r) + notaFichaHtml(rid) + assistFichaHtml(rid) + medioFichaHtml(rid, r) + cobroFichaHtml(rid, r) + vincHtml(rid, r) + cuotasFichaHtml(rid, r) + pagosFichaHtml(rid)}<div class="row-btns" style="justify-content:space-between"><button class="btn danger small" onclick="borrarRespuesta('${esc(rid)}')">Eliminar respuesta</button><button class="btn small" onclick="cerrarModal()">Cerrar</button></div></div></div>`;
 }
 function cerrarModal(){ EDIT_FICHA = null; MODAL_VIVO = null; document.getElementById('modal-root').innerHTML = ''; }
 
