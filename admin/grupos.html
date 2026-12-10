@@ -1596,21 +1596,20 @@ function htmlResumen(g){
     else grupoGeneral.push(id);
   });
   const seccionVuelo = (titulo, pasajeros) => {
+    if (!pasajeros.length) return '';
     const tipos = { ADT:[], CHD:[], INF:[], sin:[] };
     pasajeros.forEach(id => tipos[tipoPax(g, id, resps[id], ref).t || 'sin'].push(id));
-    return fila(`<strong>${titulo}</strong>`, pasajeros.length, vs(titulo, pasajeros))
-      + (pasajeros.length ? [
+    return fila(`<strong>Total · ${titulo}</strong>`, pasajeros.length, vs(titulo, pasajeros))
+      + [
         ['ADT', 'Adultos (ADT)'], ['CHD', 'Niños (CHD)'], ['INF', 'Infantes (INF)'], ['sin', 'Sin clasificar']
-      ].filter(([tipo]) => tipo !== 'sin' || tipos.sin.length).map(([tipo, etiqueta]) =>
+      ].filter(([tipo]) => tipos[tipo].length).map(([tipo, etiqueta]) =>
         fila(etiqueta, tipos[tipo].length, vs(`${titulo} · ${etiqueta}`, tipos[tipo]))
-      ).join('') : '');
+      ).join('');
   };
-  const necesitanVuelo = [...grupoGeneral, ...diferidos];
   html += `<div class="card"><h3>Vuelos</h3><div class="hint" style="margin:0 0 6px">Pasajeros que necesitan pasaje aéreo, según el regreso.</div>`
     + seccionVuelo('Grupo general', grupoGeneral)
     + seccionVuelo('Regreso diferido', diferidos)
-    + fila('<strong>Total que necesitan vuelo</strong>', necesitanVuelo.length, vs('Necesitan vuelo', necesitanVuelo))
-    + fila('No necesitan vuelo', sinAereo.length, vs('No necesitan vuelo', sinAereo))
+    + (sinAereo.length ? fila('No necesitan vuelo', sinAereo.length, vs('No necesitan vuelo', sinAereo)) : '')
     + aviso(sinAereo.length, 'Son los marcados "No incluye aéreo" en su ficha.', '') + `</div>`;
 
   // Habitaciones confirmadas = guardadas y completas (con todos sus ocupantes); Single basta con una persona
