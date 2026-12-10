@@ -188,7 +188,28 @@ body{font-family:'Inter',sans-serif;background:var(--board);color:var(--dark);he
 .res-kpis .rk-avisos span{font-size:11px;background:#fdf3e2;color:#8a5a00;border-radius:20px;padding:4px 10px}
 #reserva-panel .linea-1{display:grid;grid-template-columns:110px minmax(0,1fr) 110px 76px;gap:8px}
 #reserva-panel .linea-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:6px}
-@media(max-width:640px){#reserva-panel .linea-1{grid-template-columns:1fr 1fr}}
+@media screen and (max-width: 700px) {
+  #reserva-panel :is(.linea-1, .linea-2, .item-fields) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #reserva-panel .item-field { min-width: 0; }
+  #reserva-panel .item-field-date { grid-column: 1 / -1; }
+  /* Safari usa un ancho intrínseco para la presentación nativa de las fechas. */
+  #reserva-panel input[type=date] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    text-align: left;
+  }
+  #reserva-panel input[type=date]::-webkit-date-and-time-value {
+    min-height: 1.2em;
+    text-align: left;
+  }
+}
 #reserva-panel details.mas-op{margin-top:6px}
 #reserva-panel details.mas-op>summary,details.mas-datos>summary{cursor:pointer;font-size:11px;color:var(--teal);list-style:none;user-select:none}
 #reserva-panel details.mas-op>summary::before,details.mas-datos>summary::before{content:'▸ ';color:rgba(43,43,43,.4)}
@@ -2603,7 +2624,7 @@ function pagoRowHtml(p, monedaReserva){
   return `<div class="item-card pago-row" data-row-id="${p.id}">
     <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Pago</span><button type="button" class="item-delete-btn" onclick="this.closest('.pago-row').remove();recalcDerived();saveReserva()">✕</button></div>
     <div class="item-fields cols3">
-      <div class="item-field"><span class="item-field-label">Fecha</span><input type="date" class="pago-fecha" value="${p.fecha||''}"></div>
+      <div class="item-field item-field-date"><span class="item-field-label">Fecha</span><input type="date" class="pago-fecha" value="${p.fecha||''}"></div>
       <div class="item-field"><span class="item-field-label">Monto</span><input type="number" step="0.01" class="pago-monto" value="${p.monto??''}" oninput="recalcDerived()"></div>
       <div class="item-field"><span class="item-field-label">Moneda</span><select class="pago-moneda" onchange="recalcDerived()">${selOpts(['ARS','USD'],['ARS','USD'],pMoneda)}</select></div>
     </div>
@@ -2623,7 +2644,7 @@ function facturaRowHtml(f, monedaReserva){
   return `<div class="item-card factura-row" data-row-id="${f.id}">
     <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Factura</span><button type="button" class="item-delete-btn" onclick="this.closest('.factura-row').remove();saveReserva()">✕</button></div>
     <div class="item-fields cols3">
-      <div class="item-field"><span class="item-field-label">Fecha</span><input type="date" class="factura-fecha" value="${f.fecha||''}"></div>
+      <div class="item-field item-field-date"><span class="item-field-label">Fecha</span><input type="date" class="factura-fecha" value="${f.fecha||''}"></div>
       <div class="item-field"><span class="item-field-label">Monto</span><input type="number" step="0.01" class="factura-monto" value="${f.monto??''}"></div>
       <div class="item-field"><span class="item-field-label">Moneda</span><select class="factura-moneda">${selOpts(['ARS','USD'],['ARS','USD'],fMoneda)}</select></div>
     </div>
@@ -2658,9 +2679,9 @@ function costoRowHtml(c, monedaReserva){
           <button type="button" class="mini-add-btn" onclick="addNuevoProveedor(this)" title="Agregar proveedor nuevo a la lista">+</button>
         </div>
       </div>
-      <div class="item-field costo-fechaemision-wrap" style="${showFechaEmision?'':'display:none'}"><span class="item-field-label">Fecha de emisión del billete (para BSP)</span><input type="date" class="costo-fecha-emision" value="${c.fechaEmision||''}"></div>
-      <div class="item-field costo-vencimiento-tarjeta-wrap" style="${showVencimientoTarjeta?'':'display:none'}"><span class="item-field-label">Vencimiento de la tarjeta</span><input type="date" class="costo-vencimiento-tarjeta" value="${c.fechaVencimiento||''}"></div>
-      <div class="item-field"><span class="item-field-label">Fecha de pago (si ya se pagó)</span><input type="date" class="costo-fecha-pago" value="${c.fechaPago||''}"></div>
+      <div class="item-field costo-fechaemision-wrap item-field-date" style="${showFechaEmision?'':'display:none'}"><span class="item-field-label">Fecha de emisión del billete (para BSP)</span><input type="date" class="costo-fecha-emision" value="${c.fechaEmision||''}"></div>
+      <div class="item-field costo-vencimiento-tarjeta-wrap item-field-date" style="${showVencimientoTarjeta?'':'display:none'}"><span class="item-field-label">Vencimiento de la tarjeta</span><input type="date" class="costo-vencimiento-tarjeta" value="${c.fechaVencimiento||''}"></div>
+      <div class="item-field item-field-date"><span class="item-field-label">Fecha de pago (si ya se pagó)</span><input type="date" class="costo-fecha-pago" value="${c.fechaPago||''}"></div>
     </div>
     <details class="mas-op" ${(c.modo && c.modo!=='total') || c.tipoCambio ? 'open' : ''}><summary>Tipo de cambio y valor por persona o habitación</summary>
       <div class="item-field" style="margin-top:6px;max-width:220px"><span class="item-field-label">T.C. (si es otra moneda)</span><input type="number" step="0.01" class="costo-tc" value="${c.tipoCambio??''}" oninput="recalcDerived()" placeholder="Ej: 1050"></div>
@@ -2827,7 +2848,7 @@ function repartoRowHtml(r, monedaReserva){
     <div class="upload-hint" style="margin-top:2px">Si el pasajero le pagó una parte directo al ejecutivo (no a la agencia), cargá ese monto acá: se resta tanto del saldo pendiente de la reserva como de lo que le queda por liquidar al ejecutivo. No hace falta cargarlo de nuevo en "Pagos recibidos".</div>
     <div class="item-fields" style="margin-top:6px">
       <div class="item-field"><span class="item-field-label">Link al comprobante de liquidación</span><input class="reparto-link" type="url" value="${escHtml(r.link)}" placeholder="https://drive.google.com/…"></div>
-      <div class="item-field"><span class="item-field-label">Fecha de pago (para la Caja, si ya se liquidó)</span><input type="date" class="reparto-fecha-pago" value="${r.fechaPago||''}"></div>
+      <div class="item-field item-field-date"><span class="item-field-label">Fecha de pago (para la Caja, si ya se liquidó)</span><input type="date" class="reparto-fecha-pago" value="${r.fechaPago||''}"></div>
     </div>
     <div class="reparto-foot">
       <label class="reparto-check"><input type="checkbox" class="reparto-pagado" ${r.pagado?'checked':''}> Liquidado</label>
