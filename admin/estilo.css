@@ -149,3 +149,70 @@
   .bt-dialog .bt-actions > button, .bt-metric { min-height: 44px; }
   .bt-workflow a { line-height: 1.6; }
 }
+
+/* La pantalla puede desplazarse en vertical aunque una tabla necesite su propio recorrido lateral. */
+@media screen and (max-width: 900px) {
+  .panel:not(.open) { visibility: hidden; }
+  .panel.open { visibility: visible; }
+  .tab, .tab-btn { flex-shrink: 0; }
+  .kb-bar + .toolbar:not(.open) { visibility: hidden; }
+  .lista, .table-wrap, .list-wrap, .rcb-tabla {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .panel-body, .editor > *, .res-grid > *, .hab-dists > *,
+  .modal > *, .frow2 > *, .frow3 > * { min-width: 0; }
+}
+
+@media screen and (max-width: 700px) {
+  :is(.scroll, .main, .panel-body, .modal, .form, .toolbar)
+  :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+    max-width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+  :is(.toolbar, .section-head, .row-btns, .panel-footer, .side-btns, .tabs, .kb-actions)
+  :is(button, a.btn, summary.btn, summary.new-btn) { min-height: 44px; }
+  .tabs { height: auto; min-height: 44px; }
+  .section-head, .row-btns { flex-wrap: wrap; }
+  .section-head .row-btns { flex-wrap: wrap; overflow: visible; }
+  .section-head .row-btns .btn { white-space: normal; }
+  .card { padding: 12px; }
+  .panel-body { padding: 12px; }
+  .modal { padding: 14px; max-height: min(90dvh, 100%); }
+  .frow2, .frow3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gkpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tab-body .res-grid, .hab-dists { grid-template-columns: minmax(0, 1fr); }
+  .hab-dist-c { overflow-x: auto; }
+  .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hab-filtro { grid-column: 1 / -1; }
+  .hab-pop { position: static; width: 100%; max-width: 100%; box-shadow: none; }
+  .hab-pop .pax-filter { width: 100%; }
+  .linkbox > :is(input, select) { flex: 1 1 100% !important; min-width: 0 !important; }
+  .ocu { flex-wrap: wrap; }
+  .ocu > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .kb-bar { flex-wrap: wrap; }
+  .kb-bar .search-wrap { flex: 1 0 100%; max-width: none; min-width: 0; }
+  .kb-actions { margin-left: 0; flex-wrap: wrap; }
+  .board-wrap { scroll-snap-type: x proximity; }
+  .board-wrap .col { scroll-snap-align: start; }
+  .item-head { flex-wrap: wrap; }
+  .editor :is(.hab-scroll, .table-scroll) { max-width: 100%; overflow-x: auto; }
+  .editor .card-head > * { min-width: 0; }
+  .paper-wrap { padding-inline: 10px; }
+  .paper { padding-inline: 12px; }
+  .doc { overflow-wrap: anywhere; }
+  .doc .blank { min-width: min(var(--blank-width, 26mm), 100%); }
+  .doc .firmas { flex-wrap: wrap; gap: 14px; }
+  .doc .firma { flex: 1 1 140px; min-width: 0; }
+  .doc-bar { max-width: 100%; }
+  .doc-bar .doc-estado { flex: 1 1 100%; min-width: 0; }
+  .rcb-tabla td:nth-child(4) { min-width: 120px; }
+}
+
+@media screen and (max-width: 420px) {
+  #reserva-panel .psec { padding-inline: 12px; }
+  #reserva-panel .panel-footer { padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+  #reserva-panel .panel-footer .panel-save-msg { flex-basis: 100%; }
+  .frow2, .frow3 { grid-template-columns: minmax(0, 1fr); }
+}

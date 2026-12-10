@@ -109,7 +109,7 @@ details.card[open]>summary::after{content:'–'}
 .doc li{padding-left:5mm;position:relative;margin-bottom:1.2mm}
 .doc li::before{content:'–';position:absolute;left:0}
 .doc .ind{margin-left:4mm}
-.doc .blank{display:inline-block;min-width:26mm;border-bottom:1px solid #000;height:1em;vertical-align:baseline;background:rgba(176,138,90,.16)}
+.doc .blank{display:inline-block;min-width:var(--blank-width,26mm);border-bottom:1px solid #000;height:1em;vertical-align:baseline;background:rgba(176,138,90,.16)}
 .doc .multi{white-space:pre-line}
 .doc .firmas{display:flex;justify-content:space-between;gap:12mm;margin-top:16mm;break-inside:avoid;page-break-inside:avoid}
 .doc .firma{flex:1;font-size:9.5pt;line-height:1.55;text-align:left}
@@ -436,7 +436,7 @@ function listaAnexos(V, val){
 }
 function restoServicios(V){ const t = numero(V.total), a = numero(V.total_aereo); return !isNaN(t) && !isNaN(a) ? Math.max(0, Math.round((t - a) * 100) / 100) : NaN; }
 function cuerpoContrato(V){
-  const blank = (w) => `<span class="blank" style="min-width:${w || 26}mm">&#8203;</span>`;
+  const blank = (w) => `<span class="blank" style="--blank-width:${w || 26}mm">&#8203;</span>`;
   const t = k => String(V[k] == null ? '' : V[k]).trim();
   const val = (k, w) => t(k) ? esc(t(k)) : blank(w);
   const f = (iso, w) => iso ? esc(fechaLarga(iso)) : blank(w || 34);
