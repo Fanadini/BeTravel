@@ -3247,16 +3247,14 @@ function resumenOperativoReserva(d){
   const faltaTC = [d.cotizado, d.pagos, d.costos, d.facturacion, d.reparto].flatMap(objToArr)
     .some(x => (Number(x.monto) || Number(x.montoCobradoDirecto)) && x.moneda && x.moneda !== m && !(Number(x.tipoCambio) > 0));
   const items = [
-    ['Por cobrar', fmtMoney(Math.max(0, reservaSaldo(d)), m), 'pagos-list'],
     ['Por pagar', Object.entries(porMoneda).map(([moneda, valor]) => fmtMoney(valor, moneda)).join(' · ') || fmtMoney(0,m), 'costos-list'],
     ['Por facturar', fmtMoney(Math.max(0, reservaFaltaFacturar(d)), m), 'facturacion-list'],
-    ['Primer vencimiento a proveedor', proximo ? fmtDate(proximo.fechaVencimiento) : 'Sin fecha', 'costos-list'],
+    ...(proximo ? [['Primer vencimiento a proveedor', fmtDate(proximo.fechaVencimiento), 'costos-list']] : []),
   ];
   return `<section class="bt-workflow" aria-label="Resumen operativo de la reserva"><div class="bt-grid">${items.map(([label, value, target]) =>
     `<button type="button" class="bt-metric" onclick="irAMovimientos('${target}')"><span>${label}</span><strong>${escHtml(value)}</strong></button>`
   ).join('')}</div>${faltaTC ? '<p>Hay importes en otra moneda sin tipo de cambio. Revisá las líneas antes de usar los saldos.</p>' : ''}
     <div class="bt-actions">
-      ${d.cotizacionId ? `<a href="cotizador.html?c=${encodeURIComponent(d.cotizacionId)}">Abrir cotización</a>` : ''}
       ${d.grupoId ? `<a href="grupos.html?g=${encodeURIComponent(d.grupoId)}">Abrir grupo</a>` : ''}
       ${CURRENT_USER.rol === 'admin' && reservaCtx.id ? `<a href="contratos.html?reserva=${encodeURIComponent(reservaCtx.id)}">Abrir contrato de la reserva</a>` : ''}
     </div></section>`;
