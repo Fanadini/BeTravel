@@ -250,7 +250,6 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 .cot-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.cot-filtros .seg-tabs{margin:0}.est-tabs button{font-size:12px;padding:5px 12px}
 #f-creador{font:13px Inter,sans-serif;padding:6px 10px;border-radius:8px;border:1px solid var(--beige-d,#d5cec3);background:#fff;margin-left:auto}
 .cot-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px}
-.cot-kpis .ck{background:#fff;border-radius:12px;padding:10px 14px}.ck span{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:rgba(43,43,43,.5)}.ck b{display:block;font-size:18px;color:var(--teal,#0F3D3E);font-variant-numeric:tabular-nums}.ck small{font-size:11px;color:rgba(43,43,43,.55)}
 .seg-alerta{color:#9b2c2c;font-weight:600}.seg-warn{color:#8a5a00;font-weight:600}
 .acc-rap{white-space:nowrap;opacity:0;transition:opacity .15s}.data-table tr:hover .acc-rap{opacity:1}
 .acc-rap button,.acc-rap select{font:500 11px Inter,sans-serif;padding:3px 8px;border-radius:6px;border:1px solid var(--beige-d,#d5cec3);background:#fff;color:var(--teal,#0F3D3E);cursor:pointer;margin-left:4px}
@@ -535,6 +534,7 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 <link rel="icon" type="image/png" sizes="512x512" href="../favicon-512.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="tarjetas-cifras.css">
 </head>
 <body>
 
@@ -572,6 +572,7 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 </div>
 
 <!-- NAV -->
+<script src="tarjetas-cifras.js"></script>
 <script src="nav.js"></script>
 <script src="ordenar.js"></script>
 <script>AdminNav.mount({ pagina:'cotizador', sync:true });</script>
@@ -1287,8 +1288,14 @@ function renderList(){
   const kp = document.getElementById('cot-kpis');
   if (kp){
     const bo = delSeg.filter(c => !c.estado || c.estado === 'borrador'), en = delSeg.filter(c => c.estado === 'enviada'), ac = delSeg.filter(c => c.estado === 'aceptada'), re = delSeg.filter(c => c.estado === 'rechazada');
-    const cerr = en.length + ac.length + re.length, k = (l, v, sub) => `<div class="ck"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
-    kp.innerHTML = k('En borrador', bo.length, sumaMon(bo)) + k('Enviadas', en.length, sumaMon(en)) + k('Aceptadas', ac.length, sumaMon(ac)) + k('Conversión', cerr ? Math.round(ac.length / cerr * 100) + '%' : '—', 'aceptadas sobre enviadas y cerradas');
+    const cerr = en.length + ac.length + re.length, conversion = cerr ? ac.length / cerr * 100 : undefined;
+    const k = (titulo, lista) => TarjetasCifras.tarjeta({ titulo, valor:lista.length, nota:sumaMon(lista) });
+    kp.innerHTML = k('En borrador', bo) + k('Enviadas', en) + k('Aceptadas', ac) + TarjetasCifras.tarjeta({
+      titulo:'Conversión', valor:cerr ? Math.round(conversion) + '%' : '—',
+      nota:'Aceptadas sobre enviadas y cerradas', progreso:conversion,
+      filas:[['Enviadas', en.length], ['Aceptadas', ac.length], ['Rechazadas', re.length]],
+      accion:"setEst('aceptadas')", accionTexto:'Ver aceptadas'
+    });
   }
   // Creada por
   const fc = document.getElementById('f-creador');
@@ -3399,35 +3406,29 @@ function renderTotales(){
   const el = document.getElementById('totales');
   if (!el) return;
   const c = editing.data, m = c.moneda;
-  const lineas = t => `
-    <div class="tot-line"><span>Costo neto</span><b>${fmtMoney(t.costo, m)}</b></div>
-    <div class="tot-line"><span>Ganancia bruta</span><b>${fmtMoney(t.margen, m)}</b></div>
-    <div class="tot-line"><span>Margen bruto sobre venta</span><b>${fmtNum(round2(t.margenPct))}%</b></div>
-    <div class="tot-sep"></div>
-    <div class="tot-line big"><span>Precio total</span><b>${fmtMoney(t.precio, m)}</b></div>
-    <div class="tot-line"><span>Por persona</span><b>${t.porPersona!=null ? fmtMoney(t.porPersona, m) : '—'}</b></div>`;
-  // Con aéreos por tipo de pasajero: total del paquete de cada tipo (ADT, CHD, INF) y su valor por pasajero.
-  const tiposTot = lista => {
-    const r = paqueteTipos(c, lista);
-    if (!r.length) return '';
-    return `<div class="tot-sep"></div><div class="tot-tit">Total por tipo de pasajero</div>` + r.map(x => `
-      <div class="tot-line"><span>${escHtml(x.tipo)} · ${fmtNum(x.pasajeros)} pax</span><b>${fmtMoney(x.precio, m)}</b></div>
-      <div class="tot-line tot-sub"><span>por pasajero</span><span>${fmtMoney(x.porPasajero, m)}</span></div>`).join('');
-  };
+  const lineas = (t, servicios, clave) => TarjetasCifras.tarjeta({
+    titulo:'Precio total', valor:fmtMoney(t.precio,m), clave,
+    nota:t.porPersona != null ? fmtMoney(t.porPersona,m) + ' por persona' : '',
+    filas:[['Costo neto',fmtMoney(t.costo,m)], ['Ganancia bruta',fmtMoney(t.margen,m)],
+      ['Margen bruto sobre venta',fmtNum(round2(t.margenPct)) + '%'],
+      ...paqueteTipos(c,servicios).flatMap(x => [
+        [`${x.tipo} · ${fmtNum(x.pasajeros)} pax`,fmtMoney(x.precio,m)],
+        [x.tipo + ' por pasajero',fmtMoney(x.porPasajero,m)]
+      ])]
+  });
   const ops = opcionesDe(c);
   let html = ops.length
     ? ops.map(o => `<div class="opc-block">
         <div class="opc-titulo">Opción ${o}</div>
         <input class="fi" value="${escHtml(c.nombresOpciones[o]||'')}" placeholder="Nombre (opcional), ej: Hotel Llao Llao" oninput="setNombreOpcion('${o}',this.value)">
-        ${lineas(totales(c, o))}${tiposTot(srvActivos(c).filter(s => modoDe(s) === 'incluido' || modoDe(s) === o))}
+        ${lineas(totales(c, o), srvActivos(c).filter(s => modoDe(s) === 'incluido' || modoDe(s) === o), 'Opción ' + o)}
       </div>`).join('')
-    : lineas(totales(c)) + tiposTot(srvActivos(c).filter(s => modoDe(s) === 'incluido'));
+    : lineas(totales(c), srvActivos(c).filter(s => modoDe(s) === 'incluido'));
   const adic = srvActivos(c).filter(s => modoDe(s) === 'adicional');
   if (adic.length){
     const ta = sumarServicios(c, adic);
-    html += `<div class="opc-block"><div class="opc-titulo">Adicionales (no suman al total)</div>
-      <div class="tot-line"><span>Precio</span><b>${fmtMoney(ta.precio, m)}</b></div>
-      <div class="tot-line"><span>Ganancia bruta</span><b>${fmtMoney(ta.margen, m)}</b></div></div>`;
+    html += '<div class="opc-block">' + TarjetasCifras.tarjeta({ titulo:'Adicionales', valor:fmtMoney(ta.precio,m),
+      nota:'Cotizados por separado', filas:[['Ganancia bruta',fmtMoney(ta.margen,m)]] }) + '</div>';
   }
   if (sumarServicios(c, srvActivos(c)).faltaTC) html += `<div class="tot-warn">⚠ Hay servicios en otra moneda sin T.C. de referencia: no están sumados.</div>`;
   el.innerHTML = html;

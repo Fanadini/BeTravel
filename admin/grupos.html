@@ -193,8 +193,6 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
   .filtros>*{width:100%!important;min-width:0!important;max-width:none!important}
   .filtros>select,.filtros>.btn{width:100%;min-width:0}
   .gkpis{grid-template-columns:1fr 1fr;gap:8px}
-  .gkpis .gk{padding:10px 12px}
-  .gkpis .gk b{font-size:16px}
   .hab-dists{grid-template-columns:1fr}
   .hab-dist{font-size:12px}
   .hab-dist th,.hab-dist td{padding:5px 6px}
@@ -215,6 +213,7 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
 <link rel="icon" type="image/png" sizes="512x512" href="../favicon-512.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="tarjetas-cifras.css">
 </head>
 <body>
 
@@ -237,6 +236,7 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
 </div>
 <div class="loading-overlay" id="lo"><div class="spinner"></div><div class="loading-text">Conectando con Firebase…</div></div>
 
+<script src="tarjetas-cifras.js"></script>
 <script src="nav.js"></script>
 <script src="ordenar.js"></script>
 <script>AdminNav.mount({ pagina:'grupos' });</script>
@@ -1585,14 +1585,17 @@ function htmlCompromisos(g){
 }
 // Cifras clave del grupo arriba del Resumen (como el Inicio): cada una lleva a su detalle
 function kpisGrupo(g, html, x){
-  const k = (l, v, sub, accion, cls) => `<div class="gk ${cls || ''}" ${accion ? `onclick="${accion}" role="button"` : ''}><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const k = (titulo, valor, nota, accion, cls, filas, progreso) => TarjetasCifras.tarjeta({ titulo, valor, nota, accion, alerta:cls === 'rojo', filas, progreso });
   let h = k('Pasajeros', x.n, x.invitados ? `de ${x.invitados} invitados` : 'respuestas recibidas', "irA('resp')")
-    + k('Habitaciones completas', `${x.completas} de ${x.habs}`, '', "setTab('hab')");
+    + k('Habitaciones completas', `${x.completas} de ${x.habs}`, '', "setTab('hab')", '',
+      [['Completas', x.completas], ['Por completar', x.habs - x.completas]], x.habs ? x.completas / x.habs * 100 : undefined);
   if (x.cob){
     h += k('A cobrar', moneyG(x.cob.total, x.cob.mon), '', "irA('resp')");
     if (x.cob.conSaldo){
       const sal = x.cob.total - x.cob.pagado;
-      h += k('Cobrado', moneyG(x.cob.pagado, x.cob.mon), x.cob.total ? Math.round(x.cob.pagado / x.cob.total * 100) + '% del total' : '', "irA('resp',{pago:'con'})")
+      h += k('Cobrado', moneyG(x.cob.pagado, x.cob.mon), x.cob.total ? Math.round(x.cob.pagado / x.cob.total * 100) + '% del total' : '', "irA('resp',{pago:'con'})", '',
+        [['Total a cobrar', moneyG(x.cob.total,x.cob.mon)], ['Cobrado', moneyG(x.cob.pagado,x.cob.mon)], ['Saldo', moneyG(sal,x.cob.mon)]],
+        x.cob.total > 0 ? x.cob.pagado / x.cob.total * 100 : undefined)
         + k('Saldo a cobrar', moneyG(sal, x.cob.mon), '', "irA('resp',{saldo:'con'})", sal > 0.005 ? 'foco' : 'ok');
     }
   }
@@ -2069,7 +2072,7 @@ function htmlHabitaciones(g){
     const cel = (n, tipo, cama) => n ? `<a href="#" class="lnk" onclick="setHabFiltros('${tipo}','${cama}','');return false" title="Ver estas habitaciones">${n}</a>` : '<span style="color:rgba(43,43,43,.3)">—</span>';
     const tiposUsados = TIPOS.filter(t => lista.some(([, h]) => h.tipo === t)), camasCol = [...CAMAS, '-'].filter(c => c !== '-' || lista.some(([, h]) => CAPACIDAD[h.tipo] > 1 && cmH(h) === '-'));
     const nEst = e => Object.values(estH).filter(x => x === e).length;
-    const kpi = (l, v, sub, onc, cls) => `<div class="gk ${cls || ''}" ${onc ? `onclick="${onc}" role="button"` : 'style="cursor:default"'}><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const kpi = (titulo, valor, nota, accion, cls) => TarjetasCifras.tarjeta({ titulo, valor, nota, accion, alerta:cls === 'rojo', clave:'Habitaciones · ' + titulo });
     html += `<div class="gkpis">`
       + kpi('Habitaciones', lista.length, `${nEst('completa')} completas`, "setHabFiltros('','','')")
       + kpi('Pasajeros ubicados', nPax, `${nPax - nInf - nChd} ADT · ${nChd} CHD · ${nInf} INF`)

@@ -114,14 +114,6 @@ body{font-family:'Inter',sans-serif;background:var(--beige);color:var(--dark);-w
 #botones .card.gi .cab small{display:block}
 #botones .chip{padding:6px 12px;font-size:12.5px}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
-.kpi{background:var(--white);border-radius:14px;padding:14px 16px;text-decoration:none;color:var(--dark);display:flex;flex-direction:column;gap:4px;min-width:0}
-.kpi span{font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:rgba(43,43,43,.5)}
-.kpi b{font-size:22px;font-weight:600;color:var(--teal);letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.kpi small{font-size:12px;color:rgba(43,43,43,.55)}
-.kpi.alerta b{color:var(--red)}
-.kpi.foco{background:var(--teal)}
-.kpi.foco span,.kpi.foco small{color:rgba(230,225,216,.7)}
-.kpi.foco b{color:var(--white)}
 .dash{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
 .res{display:grid;grid-template-columns:1fr;gap:10px;margin:0}
 .rc{border:none;border-radius:14px;padding:14px 16px 10px}
@@ -152,6 +144,7 @@ body{font-family:'Inter',sans-serif;background:var(--beige);color:var(--dark);-w
 }
 </style>
 <link rel="stylesheet" href="calendario-agenda.css">
+<link rel="stylesheet" href="tarjetas-cifras.css">
 </head>
 <body>
 
@@ -187,6 +180,7 @@ body{font-family:'Inter',sans-serif;background:var(--beige);color:var(--dark);-w
 </div>
 
 <script src="calendario-agenda.js"></script>
+<script src="tarjetas-cifras.js"></script>
 <script src="nav.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -284,12 +278,16 @@ function pintarResumen(){
   // ── Cifras principales (lo primero que se mira) ──
   const totPag = {}; pagos.forEach(x => { totPag[x.mon] = (totPag[x.mon] || 0) + x.v; });
   const montos = o => Object.entries(o).filter(([, v]) => v > 0.5).map(([m, v]) => fmt(v, m)).join(' + ');
-  const kpi = (t, v, sub, href, cls) => `<a class="kpi ${cls || ''}" href="${href}"><span>${t}</span><b>${v}</b><small>${sub}</small></a>`;
+  const porMoneda = o => Object.entries(o).filter(([,v]) => v > 0.5).map(([m,v]) => [m,fmt(v,m)]);
+  const kpi = (titulo, valor, nota, href, alerta, filas) => TarjetasCifras.tarjeta({titulo,valor,nota,href,alerta,filas});
   $('kpis').innerHTML =
-      kpi('Saldo a cobrar', montos(tot) || fmt(0, 'USD'), `${n} reserva${n === 1 ? '' : 's'} con saldo`, 'gestioninterna.html#cartera', 'foco')
-    + (Object.keys(PROVS).length ? kpi('Pagos a proveedores', montos(totPag) || fmt(0, 'USD'), atras ? `${atras} vencido${atras === 1 ? '' : 's'} · próximos 15 días` : 'próximos 15 días', 'grupos.html', atras ? 'alerta' : '') : '')
-    + kpi('Próximas salidas', String(salidas.length), salidas[0] ? `la primera ${cuando(dias(salidas[0].fechaInicio))}` : 'en los próximos 30 días', 'gestioninterna.html#calendario')
-    + (ROL === 'cotizador' ? '' : kpi('Recordatorios', String(venc.length), venc.length ? 'vencidos o para hoy' : 'nada vencido', 'gestioninterna.html#recordatorios', venc.length ? 'alerta' : ''));
+      kpi('Saldo a cobrar', montos(tot) || fmt(0, 'USD'), `${n} reserva${n === 1 ? '' : 's'} con saldo`, 'gestioninterna.html#cartera', false, porMoneda(tot))
+    + (Object.keys(PROVS).length ? kpi('Pagos a proveedores', montos(totPag) || fmt(0, 'USD'), atras ? `${atras} vencido${atras === 1 ? '' : 's'} · próximos 15 días` : 'próximos 15 días', 'grupos.html', atras > 0,
+      [['Vencidos', atras], ['Hoy y próximos', pagos.length - atras]]) : '')
+    + kpi('Próximas salidas', salidas.length, salidas[0] ? `la primera ${cuando(dias(salidas[0].fechaInicio))}` : 'en los próximos 30 días', 'gestioninterna.html#calendario')
+    + (ROL === 'cotizador' ? '' : kpi('Recordatorios', venc.length, venc.length ? 'vencidos o para hoy' : 'nada vencido', 'gestioninterna.html#recordatorios', venc.length > 0,
+      [['Vencidos', venc.filter(x => dias(x.fecha) < 0).length], ['Para hoy', venc.filter(x => dias(x.fecha) === 0).length]]));
+  ajustarLinksCot($('kpis'));
   // ── Detalle en filas: título, dato secundario debajo y monto a la derecha ──
   const fila = (href, t, sub, v, rojo) => `<li><a class="it" href="${href}"><span class="t">${t}</span><span class="s">${sub}</span>${v ? `<b class="v${rojo ? ' rojo' : ''}">${v}</b>` : ''}</a></li>`;
   const card = (titulo, cuenta, alerta, link, cuerpo) => `<div class="rc"><h3>${titulo} <em class="${alerta ? 'alerta' : ''}">${cuenta}</em>${link}</h3>${cuerpo}</div>`;

@@ -179,11 +179,6 @@ body{font-family:'Inter',sans-serif;background:var(--board);color:var(--dark);he
 .panel-pleg a{color:var(--teal);cursor:pointer;text-decoration:underline}
 .res-kpis{flex-shrink:0;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:flex-end;padding:12px max(24px,3vw);background:#fff;border-bottom:1px solid var(--beige-d)}
 .res-kpis:empty{display:none}
-.res-kpis .rk{display:flex;flex-direction:column;gap:2px}
-.res-kpis .rk span{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:rgba(43,43,43,.5)}
-.res-kpis .rk b{font-size:17px;font-weight:600;color:var(--dark);font-variant-numeric:tabular-nums}
-.res-kpis .rk.pos b{color:var(--teal)} .res-kpis .rk.neg b{color:var(--red)}
-.res-kpis .rk.foco b{color:var(--bronze)} .res-kpis .rk.ok b{color:var(--teal)}
 .res-kpis .rk-avisos{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .res-kpis .rk-avisos span{font-size:11px;background:#fdf3e2;color:#8a5a00;border-radius:20px;padding:4px 10px}
 #reserva-panel .linea-1{display:grid;grid-template-columns:110px minmax(0,1fr) 110px 76px;gap:8px}
@@ -313,6 +308,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="calendario-agenda.css">
+<link rel="stylesheet" href="tarjetas-cifras.css">
 </head>
 <body>
 
@@ -352,6 +348,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 
 <!-- NAV -->
 <script src="calendario-agenda.js"></script>
+<script src="tarjetas-cifras.js"></script>
 <script src="nav.js"></script>
 <script src="ordenar.js"></script>
 <script src="plegar.js"></script>
@@ -377,6 +374,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 
   <!-- RESUMEN -->
   <div id="view-resumen">
+    <div class="section-head"><h2>Resumen</h2><button type="button" class="new-btn outline" onclick="switchTab('calendario')">Abrir calendario</button></div>
     <div class="cards-row" id="stat-cards"></div>
     <!-- Rediseño: a la izquierda lo que pide acción (vencido, próximo, por pagar, por facturar); a la derecha el reparto entre ejecutivos -->
     <div class="res-grid">
@@ -1137,12 +1135,29 @@ function renderCaja(){
   const sinTCTotal = inARS.sinTC + outARS.sinTC;
   const acumulado = computeCajaSaldoAcumulado(cajaMes);
   const cardsEl = document.getElementById('caja-stat-cards');
-  if (cardsEl) cardsEl.innerHTML = `
-    <div class="stat-card"><h4>Ingresos del mes</h4><div class="stat-amounts">${statAmountsHtml(totalIn)}</div></div>
-    <div class="stat-card"><h4>Egresos del mes</h4><div class="stat-amounts">${statAmountsHtml(totalOut)}</div></div>
-    <div class="stat-card"><h4>Movimiento del mes (en pesos)</h4><div class="stat-amounts">${amountHtml(netoARS,'ARS','stat-amount')}</div>${sinTCTotal ? `<div style="font-size:10px;margin-top:4px;color:var(--red)">⚠ ${sinTCTotal} sin T.C., no incluido(s)</div>` : ''}</div>
-    <div class="stat-card${acumulado.neto<0?' alert':''}"><h4>Saldo acumulado (en pesos)</h4><div class="stat-amounts">${amountHtml(acumulado.neto,'ARS','stat-amount')}</div>${acumulado.sinTC ? `<div style="font-size:10px;margin-top:4px;color:var(--red)">⚠ ${acumulado.sinTC} sin T.C. en el histórico, no incluido(s)</div>` : ''}</div>
-  `;
+  if (cardsEl){
+    const hoy = todayISO(), actual = cajaMes === hoy.slice(0,7);
+    const anterior = new Date(y,m-2,1), mesAnterior = `${anterior.getFullYear()}-${String(anterior.getMonth()+1).padStart(2,'0')}`;
+    const corteDia = actual ? hoy.slice(-2) : '31';
+    const previo = collectCajaMovimientos(f => f.slice(0,7) === mesAnterior && f.slice(-2) <= corteDia);
+    const prevIn = sumARSConvertido(previo.ingresos), prevOut = sumARSConvertido(previo.egresos);
+    const prevNeto = prevIn.ars - prevOut.ars, diferencia = netoARS - prevNeto;
+    const comparar = !sinTCTotal && !(prevIn.sinTC + prevOut.sinTC) && (previo.ingresos.length + previo.egresos.length > 0);
+    const periodo = actual ? 'mismo tramo del mes anterior' : 'mes anterior';
+    const cuenta = (titulo, datos, movs, id) => TarjetasCifras.tarjeta({titulo, valorHtml:statAmountsHtml(datos),
+      nota:`${movs.length} movimiento${movs.length === 1 ? '' : 's'}`, accion:`irASeccionCifras('${id}')`,
+      filas:Object.entries(datos).filter(([, v]) => v).map(([m,v]) => [m,fmtMoney(v,m)]) });
+    cardsEl.innerHTML = cuenta('Ingresos del mes',totalIn,ingresos,'col-caja-ingresos')
+      + cuenta('Egresos del mes',totalOut,egresos,'col-caja-egresos')
+      + TarjetasCifras.tarjeta({titulo:'Movimiento del mes en pesos', valor:fmtMoney(netoARS,'ARS'),
+        nota:sinTCTotal ? `${sinTCTotal} sin tipo de cambio, fuera del cálculo` : comparar ? 'Frente al ' + periodo : '',
+        tendencia:comparar ? {direccion:diferencia > 0 ? 'sube' : diferencia < 0 ? 'baja' : '',
+          texto:(diferencia > 0 ? '↑ ' : diferencia < 0 ? '↓ ' : '') + fmtMoney(diferencia,'ARS')} : undefined,
+        filas:[['Ingresos en pesos',fmtMoney(inARS.ars,'ARS')],['Egresos en pesos',fmtMoney(outARS.ars,'ARS')],
+          ...(comparar ? [['Neto del ' + periodo,fmtMoney(prevNeto,'ARS')]] : [])] })
+      + TarjetasCifras.tarjeta({titulo:'Saldo acumulado en pesos',valor:fmtMoney(acumulado.neto,'ARS'),alerta:acumulado.neto < 0,
+        nota:acumulado.sinTC ? `${acumulado.sinTC} movimientos históricos sin tipo de cambio, fuera del cálculo` : ''});
+  }
   const movRowHtml = (x) => {
     const equivHtml = x.moneda!=='USD' ? '' : (x.sinTC
       ? `<div style="font-size:10px;color:var(--red)">⚠ Falta T.C.</div>`
@@ -1201,9 +1216,9 @@ function renderCartera(){
     </div>`).join('') : `<div class="empty-msg">Sin reservas.</div>`;
   body.innerHTML = `
     <div class="cards-row">
-      <div class="stat-card"><h4>Reparto pendiente</h4><div class="stat-amounts">${statAmountsHtml(pendiente)}</div></div>
-      <div class="stat-card"><h4>Ganancia total (a la fecha)</h4><div class="stat-amounts">${statAmountsHtml(total)}</div></div>
-      <div class="stat-card"><h4>Reservas</h4><div class="stat-amounts"><div class="stat-amount">${reservasDelEjec.length}</div></div></div>
+      ${TarjetasCifras.tarjeta({titulo:'Reparto pendiente',valorHtml:statAmountsHtml(pendiente)})}
+      ${TarjetasCifras.tarjeta({titulo:'Ganancia total (a la fecha)',valorHtml:statAmountsHtml(total)})}
+      ${TarjetasCifras.tarjeta({titulo:'Reservas',valor:reservasDelEjec.length})}
     </div>
     <div class="alert-col" style="margin-top:14px">
       <h3><span class="alert-dot" style="background:var(--teal)"></span>${escHtml(nombre)} — reservas</h3>
@@ -1842,6 +1857,14 @@ function computeReservaTotals(){
   return { cobrar, repartoT };
 }
 
+function irASeccionCifras(id){
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('collapsed');
+  el.tabIndex = -1;
+  el.focus({preventScroll:true});
+  el.scrollIntoView({block:'start'});
+}
 function renderResumen(){
   const sumPend = (kind, doneVal) => {
     const totals = { ARS:0, USD:0 };
@@ -1903,19 +1926,20 @@ function renderResumen(){
   const facturarT = { ARS:0, USD:0 };
   Object.values(facturacionMeses).forEach(g => { facturarT.ARS += g.ARS; facturarT.USD += g.USD; });
 
+  const importes = t => ['ARS','USD'].filter(m => t[m]).map(m => fmtMoney(t[m],m)).join(' · ') || '—';
   const statCardDefs = {
-    cobrar:   { cls:'', title:'Por cobrar de clientes', body:`<div class="stat-amounts">${cardAmounts(cobrar)}</div>` },
-    porPagar: { cls:'', title:'Por pagar a proveedores', body:`<div class="stat-amounts">${cardAmounts(porPagarT)}</div>` },
-    reparto:  { cls:'', title:'Reparto pendiente a ejecutivos', body:`<div class="stat-amounts">${cardAmounts(repartoT)}</div>` },
-    facturar: { cls:'', title:'Falta facturar', body:`<div class="stat-amounts">${cardAmounts(facturarT)}</div>` },
-    alertas:  { cls:' alert', title:'Alertas activas', body:`<div class="stat-amounts"><div class="stat-amount">${vencidos.length + proximos.length}</div></div>` },
+    cobrar:{ titulo:'Por cobrar de clientes', valorHtml:cardAmounts(cobrar), accion:"switchTab('cartera')" },
+    porPagar:{ titulo:'Por pagar a proveedores', valorHtml:cardAmounts(porPagarT), accion:"irASeccionCifras('col-por-pagar')",
+      filas:[['Facturas',importes(facturasT)], ['BSP',importes(bspT)], ['Tarjetas',importes(tarjetaT)], ['Cuotas de grupos',importes(grupoT)]] },
+    reparto:{ titulo:'Reparto pendiente a ejecutivos', valorHtml:cardAmounts(repartoT), accion:"irASeccionCifras('col-reparto-ejecutivos')" },
+    facturar:{ titulo:'Falta facturar', valorHtml:cardAmounts(facturarT), accion:"irASeccionCifras('col-facturacion')" },
+    alertas:{ titulo:'Alertas activas', valor:vencidos.length + proximos.length, alerta:vencidos.length > 0,
+      filas:[['Vencidas',vencidos.length], ['Hoy y próximos 15 días',proximos.length]],
+      accion:vencidos.length ? "irASeccionCifras('col-vencidos')" : "irASeccionCifras('col-proximos')" }
   };
   const statOrder = getStatCardOrder(Object.keys(statCardDefs));
-  document.getElementById('stat-cards').innerHTML = statOrder.map(key => {
-    const d = statCardDefs[key];
-    if (!d) return '';
-    return `<div class="stat-card${d.cls}" draggable="true" data-card-key="${key}"><h4>${d.title}</h4>${d.body}</div>`;
-  }).join('');
+  document.getElementById('stat-cards').innerHTML = statOrder.map(key =>
+    statCardDefs[key] ? TarjetasCifras.tarjeta({...statCardDefs[key],orden:key}) : '').join('');
   initStatCardDrag();
 
   const rowHtml = (x, isOverdue) => {
@@ -2952,7 +2976,7 @@ function pintarKpisReserva(x){
   const box = document.getElementById('res-kpis'); if (!box) return;
   const faltaTc = x.valor.note === 'falta-tc' || !x.ok;
   const costos = x.ok && x.valor.note !== 'falta-tc' ? x.valor.value - x.margen : null;
-  const k = (l, v, cls) => `<div class="rk ${cls || ''}"><span>${l}</span><b>${v}</b></div>`;
+  const k = (titulo, valor, cls) => TarjetasCifras.tarjeta({titulo, valor, compacto:true, alerta:cls === "neg"});
   const avisos = [];
   const nTc = [...document.querySelectorAll('#reserva-panel .pago-equiv,#reserva-panel .costo-equiv,#reserva-panel .cotizado-equiv')].filter(e => e.textContent.trim().startsWith('⚠')).length;
   if (nTc) avisos.push(`${nTc} línea${nTc > 1 ? 's' : ''} sin tipo de cambio`);
@@ -3220,7 +3244,7 @@ function resumenOperativoReserva(d){
     ...(proximo ? [['Primer vencimiento a proveedor', fmtDate(proximo.fechaVencimiento), 'costos-list']] : []),
   ];
   return `<section class="bt-workflow" aria-label="Resumen operativo de la reserva"><div class="bt-grid">${items.map(([label, value, target]) =>
-    `<button type="button" class="bt-metric" onclick="irAMovimientos('${target}')"><span>${label}</span><strong>${escHtml(value)}</strong></button>`
+    TarjetasCifras.tarjeta({titulo:label,valor:value,compacto:true,accion:`irAMovimientos('${target}')`})
   ).join('')}</div>${faltaTC ? '<p>Hay importes en otra moneda sin tipo de cambio. Revisá las líneas antes de usar los saldos.</p>' : ''}
     <div class="bt-actions">
       ${d.grupoId ? `<a href="grupos.html?g=${encodeURIComponent(d.grupoId)}">Abrir grupo</a>` : ''}
