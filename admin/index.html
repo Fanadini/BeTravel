@@ -284,6 +284,7 @@ function saldo(r){
   const dir = arr(r.reparto).reduce((s, x) => s + conv(Number(x.montoCobradoDirecto) || 0, x.moneda || m, m, x.tipoCambio), 0);
   return cot - pag - dir;
 }
+const detalleCuotaHref = (gid, pid, cid) => 'grupos.html?' + new URLSearchParams({g:gid, proveedor:pid, cuota:cid});
 function pintarResumen(){
   const rs = Object.keys(RES).map(id => ({ id, ...RES[id] })), rc = Object.keys(REC).map(id => ({ id, ...REC[id] }));
   const venc = rc.filter(x => !x.resuelto && x.tipo !== 'Tarjeta' && x.fecha && dias(x.fecha) <= 0).sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -292,7 +293,7 @@ function pintarResumen(){
   rs.filter(r => r.estado === 'aceptado').forEach(r => { const s = saldo(r); if (s > 0.5){ tot[r.moneda === 'USD' ? 'USD' : 'ARS'] += s; n++; conSaldo.push({ r, s }); } });
   conSaldo.sort((a, b) => b.s - a.s);
   const cuando = d => d === 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`;
-  const hrefRes = r => `gestioninterna.html?reserva=${encodeURIComponent(r.id)}`, hrefGrupo = gid => `grupos.html?g=${encodeURIComponent(gid)}`;
+  const hrefRes = r => `gestioninterna.html?reserva=${encodeURIComponent(r.id)}`;
   const lista = (items, vacio, f, max) => items.length ? `<ul>${items.slice(0, max || 3).map(f).join('')}</ul>` : `<div class="nada">${vacio}</div>`;
   const mas = (items, max, href, txt) => items.length > (max || 3) ? `<a class="mas" href="${href}">${txt || 'Ver todos'} (${items.length})</a>` : '';
   const vt = (href, txt) => `<a class="vt" href="${href}">${txt || 'Ver'}</a>`;
@@ -300,7 +301,7 @@ function pintarResumen(){
   const pagos = [];
   Object.keys(PROVS).forEach(gid => Object.keys(PROVS[gid] || {}).forEach(pid => { const p = PROVS[gid][pid] || {}; Object.keys(p.cuotas || {}).forEach(cid => { const c = p.cuotas[cid] || {}; if (c.pagado || !c.fecha || dias(c.fecha) > 15) return;
     const v = (c.monto != null && c.monto !== '') ? Number(c.monto) || 0 : (Number(p.total) || 0) * (Number(c.pct) || 0) / 100;
-    pagos.push({ gid, nombre: p.nombre || 'Proveedor', grupo: (IDXG[gid] || {}).nombre || '', fecha: c.fecha, mon: p.moneda || 'USD', v }); }); }));
+    pagos.push({ gid, pid, cid, nombre: p.nombre || 'Proveedor', grupo: (IDXG[gid] || {}).nombre || '', fecha: c.fecha, mon: p.moneda || 'USD', v }); }); }));
   pagos.sort((a, b) => a.fecha.localeCompare(b.fecha));
   const atras = pagos.filter(x => dias(x.fecha) < 0).length;
   // ── Cifras principales (lo primero que se mira) ──
@@ -323,7 +324,7 @@ function pintarResumen(){
     + card('Saldo a cobrar', n, false, vt('gestioninterna.html#cartera', 'Cartera'),
       lista(conSaldo, 'Sin saldos pendientes.', x => fila(hrefRes(x.r), esc(`${x.r.codigo || ''} ${x.r.cliente || ''}`.trim()), esc(x.r.concepto || 'Reserva aceptada'), fmt(x.s, x.r.moneda === 'USD' ? 'USD' : 'ARS')), 4) + mas(conSaldo, 4, 'gestioninterna.html#cartera'))
     + (Object.keys(PROVS).length ? card('Pagos a proveedores', pagos.length, atras, '',
-      lista(pagos, 'Nada vencido ni en los próximos 15 días.', x => { const d = dias(x.fecha); return fila(hrefGrupo(x.gid), esc(x.nombre), esc([x.grupo, d < 0 ? 'vencida' : d === 0 ? 'vence hoy' : 'vence ' + cuando(d)].filter(Boolean).join(' · ')), fmt(x.v, x.mon), d < 0); }, 4) + mas(pagos, 4, 'grupos.html', 'Ver en Grupos')) : '');
+      lista(pagos, 'Nada vencido ni en los próximos 15 días.', x => { const d = dias(x.fecha); return fila(detalleCuotaHref(x.gid, x.pid, x.cid), esc(x.nombre), esc([x.grupo, new Date(x.fecha + 'T12:00:00').toLocaleDateString('es-AR'), d < 0 ? 'Vencida' : d === 0 ? 'Vence hoy' : 'Vence ' + cuando(d)].filter(Boolean).join(' · ')), fmt(x.v, x.mon), d < 0); }, 4) + mas(pagos, 4, 'grupos.html', 'Ver en Grupos')) : '');
   ajustarLinksCot($('res'));
   $('resumen').classList.remove('hidden');
   pintarCalendario();
@@ -334,7 +335,11 @@ let REFS_COT = {};
 // La cuenta cotizador no entra a Gestión interna: sus reservas (propias y compartidas) se ven en "Mis reservas"
 function ajustarLinksCot(raiz){
   if (ROL !== 'cotizador' || !raiz) return;
-  raiz.querySelectorAll('a[href^="gestioninterna.html"]').forEach(a => { a.setAttribute('href', /#calendario$/.test(a.getAttribute('href')) ? 'mis-reservas.html#calendario' : 'mis-reservas.html'); });
+  raiz.querySelectorAll('a[href^="gestioninterna.html"]').forEach(a => {
+    const url = new URL(a.getAttribute('href'), location.href), id = url.searchParams.get('reserva');
+    a.setAttribute('href', id && Object.hasOwn(RES, id) ? 'mis-reservas.html?' + new URLSearchParams({reserva:id})
+      : url.hash === '#calendario' ? 'mis-reservas.html#calendario' : 'mis-reservas.html');
+  });
 }
 function escucharResumenCot(email){
   let propias = new Set();
@@ -437,7 +442,7 @@ function eventosCal(){
   // Cuotas a proveedores de los grupos (Compromisos con proveedores) que todavía no se pagaron
   Object.keys(PROVS).forEach(gid => Object.keys(PROVS[gid] || {}).forEach(pid => { const p = PROVS[gid][pid] || {}; Object.keys(p.cuotas || {}).forEach(cid => { const c = p.cuotas[cid] || {}; if (c.pagado || !c.fecha) return;
     const v = (c.monto != null && c.monto !== '') ? Number(c.monto) || 0 : (Number(p.total) || 0) * (Number(c.pct) || 0) / 100, gn = (IDXG[gid] || {}).nombre || '';
-    add(c.fecha, { k:'p', t: `Pago a ${p.nombre || 'proveedor'}${gn ? ' (' + gn + ')' : ''} · ${fmtM(v, p.moneda || 'USD')}`, href: `grupos.html?g=${encodeURIComponent(gid)}` }); }); }));
+    add(c.fecha, { k:'p', t: `Pago a ${p.nombre || 'proveedor'}${gn ? ' (' + gn + ')' : ''} · ${fmtM(v, p.moneda || 'USD')}`, href: detalleCuotaHref(gid, pid, cid) }); }); }));
   Object.keys(REC).forEach(id => { const x = REC[id] || {}; if (x.tipo === 'BSP' && !x.resuelto && x.fecha) add(x.fecha, { k:'b', t: `Vence BSP · ${fmtM(x.monto, x.moneda)}`, href: 'gestioninterna.html#recordatorios' }); });
   return ev;
 }

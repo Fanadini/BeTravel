@@ -202,6 +202,10 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
   #hab-q{width:100%!important}
   .filtros>.btn{grid-column:1/-1}
 }
+  .cuota-enlace{margin:0 0 14px;border-inline-start:4px solid var(--teal);scroll-margin-top:8px}
+  .cuota-enlace p{margin:6px 0;line-height:1.45}
+  #cuota-enlace-fila td{background:#eef6f3}
+  .wl-sub{margin:12px 0 4px;color:var(--teal);font-size:13px}
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="../favicon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="../favicon-512.png">
@@ -368,6 +372,10 @@ let TAB = 'res';
 
 // Si se llega con ?g=<id> (por ejemplo desde el inicio), abre directamente ese grupo la primera vez que esté disponible
 let ABIERTO_DESDE_URL = false;
+const parametrosGrupo = new URLSearchParams(location.search);
+const CUOTA_ENLACE = parametrosGrupo.get('g') && parametrosGrupo.get('proveedor') && parametrosGrupo.get('cuota')
+  ? { gid:parametrosGrupo.get('g'), pid:parametrosGrupo.get('proveedor'), cid:parametrosGrupo.get('cuota') } : null;
+let COMP_LISTOS = false, COMP_ERROR = false, FOCO_CUOTA = !!CUOTA_ENLACE;
 function abrirGrupoDesdeUrl(){
   if (ABIERTO_DESDE_URL) return;
   const gid = new URLSearchParams(location.search).get('g');
@@ -559,7 +567,7 @@ function nuevoGrupo(){
   GRUPOS_REF.child(gid + '/meta').set({ nombre, activo:true, creado: Date.now(), creadoPor: CURRENT_USER.email, form: limpiarForm(window.FORM_DEFAULT) })
     .then(() => { IDX_REF.child(gid).set({ nombre }).catch(() => {}); abrirGrupo(gid); }, handleWriteError);
 }
-function abrirGrupo(gid){ GID_ABIERTO = gid; TAB = 'res'; DRAFT_GID = null; FILTRO = { ...FILTRO_VACIO }; SEL_LABEL = ''; HAB_TIPO = ''; HAB_Q = ''; HAB_CAMA = ''; HAB_EST = ''; HAB_CAT = ''; PLAN_MEDIO = ''; PLAN_VISTA = 'pax'; PLAN_CUB = ''; PLAN_SEL = { modo:'pax', pax:new Set(), hab:new Set() }; PLAN_SALDO = 'con'; COLAPSADAS.clear(); render(); }
+function abrirGrupo(gid){ WARN_TODOS = false; WARN_VER_OCULTOS = false; GID_ABIERTO = gid; TAB = 'res'; DRAFT_GID = null; FILTRO = { ...FILTRO_VACIO }; SEL_LABEL = ''; HAB_TIPO = ''; HAB_Q = ''; HAB_CAMA = ''; HAB_EST = ''; HAB_CAT = ''; PLAN_MEDIO = ''; PLAN_VISTA = 'pax'; PLAN_CUB = ''; PLAN_SEL = { modo:'pax', pax:new Set(), hab:new Set() }; PLAN_SALDO = 'con'; COLAPSADAS.clear(); render(); }
 function volverLista(){ GID_ABIERTO = null; render(); }
 function setTab(t){ if (TAB === 'form' && t !== 'form' && DIRTY && !confirm('Hay cambios sin guardar en el formulario. ¿Salir igualmente?')) return; TAB = t; FORM_RENDER = true; render(); }
 function setActivo(v){ GRUPOS_REF.child(GID_ABIERTO + '/meta/activo').set(v).catch(handleWriteError); }
@@ -781,6 +789,11 @@ function render(){
   const scroll = body.scrollTop;
   body.innerHTML = TAB === 'res' ? htmlResumen(g) : TAB === 'resp' ? htmlRespuestas(g) : TAB === 'hab' ? htmlHabitaciones(g) : htmlAjustes(g);
   body.scrollTop = scroll;
+  const foco = document.getElementById('detalle-cuota-enlace');
+  if (foco && FOCO_CUOTA && COMP_LISTOS){
+    FOCO_CUOTA = false;
+    foco.focus({preventScroll:true}); foco.scrollIntoView({block:'start'});
+  }
 }
 function renderLista(){
   const ids = Object.keys(GRUPOS).filter(id => GRUPOS[id].meta).sort((a, b) => (GRUPOS[b].meta.creado || 0) - (GRUPOS[a].meta.creado || 0));
@@ -1445,9 +1458,7 @@ function listaWarnings(g){
   }
   return W;
 }
-let WARN_CARD_PLEG = false, WARN_VER_OCULTOS = false, WARN_TODOS = false; const WARN_PLEG = new Set();
-function togglePlegarWarn(k){ k === '*' ? (WARN_CARD_PLEG = !WARN_CARD_PLEG) : (WARN_PLEG.has(k) ? WARN_PLEG.delete(k) : WARN_PLEG.add(k)); render(); }
-function plegarWarns(v){ const W = listaWarnings(GRUPOS[GID_ABIERTO]); W.forEach(w => v ? WARN_PLEG.add(w.txt) : WARN_PLEG.delete(w.txt)); WARN_CARD_PLEG = false; render(); }
+let WARN_VER_OCULTOS = false, WARN_TODOS = false;
 // Desestimar: queda guardado en el grupo (grupos/{id}/warningsOcultos) para todos los usuarios. Si el problema cambia, el warning vuelve a aparecer.
 const warnId = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return 'w' + h.toString(36); };
 const warnPlano = t => t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").slice(0, 300);
@@ -1457,19 +1468,24 @@ function verOcultosWarn(){ WARN_VER_OCULTOS = !WARN_VER_OCULTOS; render(); }
 function htmlWarnings(g){
   const todos = listaWarnings(g), oc = g.warningsOcultos || {}, kq = t => esc(t.replace(/'/g, "\\'"));
   const W = todos.filter(w => !oc[warnId(w.txt)]), ocultos = todos.filter(w => oc[warnId(w.txt)]);
-  return `<div class="card" style="grid-column:1/-1"><h3 style="cursor:pointer;display:flex;align-items:center;gap:8px" onclick="togglePlegarWarn('*')"><span>${WARN_CARD_PLEG ? '▸' : '▾'}</span>Warnings (${W.length})</h3>`
-    + (WARN_CARD_PLEG ? '' : `<div class="hint" style="margin-bottom:4px">Cada uno se resuelve desde "Resolver" o se desestima si no aplica.</div>`
-    + (W.length ? (WARN_TODOS || W.length <= 4 ? W : W.slice(0, 3)).map(w => `<div class="wl"><span class="pill ${w.sev === 'bad' ? 'bad' : 'warn'}">⚠</span><div class="wl-t">${w.txt}</div><div class="wl-a">${w.ver ? `<button class="btn small" onclick="${w.ver}">Ver</button>` : ''}<details class="wl-menu"><summary class="btn outline small">Resolver ▾</summary><div class="wl-pop">${w.acc || ''}<button class="btn outline small" title="No aplica: dejar de mostrar este warning" onclick="desestimarWarn('${kq(w.txt)}')">Desestimar</button></div></details></div></div>`).join('') + (W.length > 4 ? `<div class="hint" style="margin:6px 0 0"><a href="#" class="lnk" onclick="WARN_TODOS=!WARN_TODOS;render();return false">${WARN_TODOS ? 'Mostrar menos' : 'Ver los ' + (W.length - 3) + ' restantes'}</a></div>` : '') : '<div class="hint" style="margin:0">Sin warnings.</div>')
-    + (ocultos.length ? `<div class="hint" style="margin:8px 0 0"><a href="#" class="lnk" onclick="verOcultosWarn();return false">${WARN_VER_OCULTOS ? '▾' : '▸'} ${ocultos.length} desestimado${ocultos.length === 1 ? '' : 's'}</a></div>` + (WARN_VER_OCULTOS ? ocultos.map(w => `<div class="ocu" style="gap:8px;opacity:.75"><div class="nom" style="flex:1">${w.txt}</div><button class="btn outline small" onclick="restaurarWarn('${kq(w.txt)}')">Restaurar</button></div>`).join('') : '') : '')) + '</div>';
+  const urgentes = W.filter(w => w.sev === 'bad'), revision = W.filter(w => w.sev !== 'bad');
+  const ordenar = [...urgentes, ...revision], visibles = WARN_TODOS ? ordenar : ordenar.slice(0, 3);
+  const fila = w => `<div class="wl"><span class="pill ${w.sev === 'bad' ? 'bad' : 'warn'}" aria-hidden="true">!</span><div class="wl-t">${w.txt}</div><div class="wl-a">${w.ver ? `<button class="btn small" onclick="${w.ver}">Ver</button>` : ''}<details class="wl-menu"><summary class="btn outline small">Resolver ▾</summary><div class="wl-pop">${w.acc || ''}<button class="btn outline small" title="No aplica: dejar de mostrar este aviso" onclick="desestimarWarn('${kq(w.txt)}')">Desestimar</button></div></details></div></div>`;
+  const seccion = (t, arr, siVacio) => `<h4 class="wl-sub">${t} (${arr.length})</h4>` + (arr.length ? arr.filter(w => visibles.includes(w)).map(fila).join('') : `<p class="hint">${siVacio}</p>`);
+  return `<section class="card" style="grid-column:1/-1"><h3>Avisos del grupo</h3>`
+    + seccion('Requiere acción', urgentes, 'Sin avisos urgentes.')
+    + seccion('Para revisar', revision, 'Sin avisos para revisar.')
+    + (W.length > 3 ? `<button type="button" class="btn outline small" aria-expanded="${WARN_TODOS}" onclick="WARN_TODOS=!WARN_TODOS;render();document.getElementById('ver-avisos-grupo')?.focus()" id="ver-avisos-grupo">${WARN_TODOS ? 'Mostrar menos' : 'Ver los ' + (W.length - 3) + ' avisos restantes'}</button>` : '')
+    + (ocultos.length ? `<div class="hint" style="margin:8px 0 0"><a href="#" class="lnk" onclick="verOcultosWarn();return false">${WARN_VER_OCULTOS ? '▾' : '▸'} ${ocultos.length} desestimado${ocultos.length === 1 ? '' : 's'}</a></div>` + (WARN_VER_OCULTOS ? ocultos.map(w => `<div class="ocu" style="gap:8px;opacity:.75"><div class="nom" style="flex:1">${w.txt}</div><button class="btn outline small" onclick="restaurarWarn('${kq(w.txt)}')">Restaurar</button></div>`).join('') : '') : '') + '</section>';
 }
 // ── COMPROMISOS CON PROVEEDORES (aéreo, hotel…): total, cuotas con % y fecha (o sin fecha), y si ya se pagó ──
 // Se guardan en finanzas/compromisosGrupo/{grupo}/{proveedor} (solo personal: las cuentas cotizador no los ven).
 let COMPROMISOS = {};
 function escucharCompromisos(){
-  db.ref('finanzas/compromisosGrupo').on('value', s => { COMPROMISOS = s.val() || {}; refrescarPagos(); }, () => {});
+  db.ref('finanzas/compromisosGrupo').on('value', s => { COMPROMISOS = s.val() || {}; COMP_LISTOS = true; refrescarPagos(); }, () => { COMP_ERROR = true; COMP_LISTOS = true; refrescarPagos(); });
 }
 const cbase = () => `finanzas/compromisosGrupo/${GID_ABIERTO}`;
-const hoyISO = () => new Date().toISOString().slice(0, 10);
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 // El monto de una cuota sale del % del total, salvo que se haya fijado a mano (monto)
 const cuotaMonto = (p, c) => (c.monto != null && c.monto !== '') ? Number(c.monto) || 0 : (Number(p.total) || 0) * (Number(c.pct) || 0) / 100;
 const nCuotas = p => Object.entries(p.cuotas || {}).map(([cid, c]) => ({ cid, ...c }));
@@ -1501,13 +1517,30 @@ function resumenCompromisos(g){
   provs.forEach(p => { const m = p.moneda || 'USD', t = tot[m] = tot[m] || { comp: 0, pag: 0 }; nCuotas(p).forEach(c => { const v = cuotaMonto(p, c); t.comp += v; if (c.pagado) t.pag += v; }); });
   return { provs, tot };
 }
+function htmlCuotaEnlace(){
+  const x = CUOTA_ENLACE;
+  if (!x || x.gid !== GID_ABIERTO) return '';
+  const card = t => `<section class="card cuota-enlace" id="detalle-cuota-enlace" tabindex="-1"><h3>Cuota del proveedor</h3>${t}</section>`;
+  if (!COMP_LISTOS) return card('<p role="status">Cargando la cuota…</p>');
+  const provs = COMPROMISOS[x.gid] || {}, p = Object.hasOwn(provs, x.pid) ? provs[x.pid] : null;
+  const cs = p ? nCuotas(p) : [], i = cs.findIndex(c => c.cid === x.cid);
+  if (i < 0) return card('<p>' + (COMP_ERROR ? 'No se pudieron consultar los compromisos.' : 'La cuota ya no está disponible para esta vista.') + '</p>');
+  const c = cs[i], hoy = hoyISO(), estado = c.pagado ? 'Pagada' : !c.fecha ? 'Sin fecha' : c.fecha < hoy ? 'Vencida' : c.fecha === hoy ? 'Vence hoy' : 'Pendiente';
+  return card(`<p><strong>${esc(p.nombre || 'Proveedor sin nombre')} · Cuota ${i+1}</strong> <span class="pill ${c.pagado ? 'ok' : estado === 'Vencida' ? 'bad' : 'warn'}">${estado}</span></p><p>${c.fecha ? 'Vencimiento: ' + esc(fmtFecha(c.fecha)) + ' · ' : ''}<strong>${moneyG(cuotaMonto(p,c),p.moneda || 'USD')}</strong></p><p>${puedeEditarReservas() && !c.pagado ? 'Verificá el pago antes de actualizar su estado.' : 'Consultá el compromiso para ver el resto de las cuotas.'}</p><button type="button" class="btn outline" onclick="irACuotaEnlace()">Ver en Compromisos</button>`);
+}
+function irACuotaEnlace(){
+  const x = CUOTA_ENLACE; if (!x || x.gid !== GID_ABIERTO) return;
+  COMP_CARD_PLEG = false; COMP_PLEG.delete(x.pid); render();
+  const el = document.getElementById(puedeEditarReservas() ? 'cuota-enlace-fila' : 'comp-card');
+  if (el){ el.focus({preventScroll:true}); el.scrollIntoView({block:'center'}); }
+}
 let COMP_CARD_PLEG = false; const COMP_PLEG = new Set();
 function togglePlegarComp(k){ k === '*' ? (COMP_CARD_PLEG = !COMP_CARD_PLEG) : (COMP_PLEG.has(k) ? COMP_PLEG.delete(k) : COMP_PLEG.add(k)); render(); }
 function plegarComps(v){ Object.keys(COMPROMISOS[GID_ABIERTO] || {}).forEach(k => v ? COMP_PLEG.add(k) : COMP_PLEG.delete(k)); COMP_CARD_PLEG = false; render(); }
 function htmlCompromisos(g){
   if (!puedeEditarReservas()){   // cuenta cotizador con acceso a Grupos: solo lectura
     const { provs } = resumenCompromisos(g); if (!provs.length) return '';
-    return `<div class="card" style="grid-column:1/-1"><h3>Compromisos con proveedores (${provs.length})</h3><div class="hint" style="margin-bottom:6px">Solo lectura.</div>${compromisosTablaHtml(provs, hoyISO())}</div>`;
+    return `<div class="card" id="comp-card" tabindex="-1" style="grid-column:1/-1"><h3>Compromisos con proveedores (${provs.length})</h3><div class="hint" style="margin-bottom:6px">Solo lectura.</div>${compromisosTablaHtml(provs, hoyISO())}</div>`;
   }
   const { provs, tot } = resumenCompromisos(g), hoy = hoyISO();
   const inp = (pid, campo, v, extra) => `<input type="${extra && extra.t || 'text'}" ${extra && extra.a || ''} value="${esc(v == null ? '' : v)}" onchange="setProv('${esc(pid)}','${campo}',this.value)" style="${extra && extra.st || ''}">`;
@@ -1534,7 +1567,7 @@ function htmlCompromisos(g){
       + `<button class="btn danger small" onclick="delProv('${esc(p.pid)}')">Quitar</button></div>`;
     if (cs.length){
       h += '<table class="comp-t"><colgroup><col style="width:56px"><col style="width:100px"><col><col style="width:150px"><col style="width:70px"><col style="width:44px"></colgroup><thead><tr><th>Cuota</th><th>%</th><th>Fecha de pago</th><th class="num">Monto</th><th class="cen">Pagada</th><th></th></tr></thead><tbody>'
-        + cs.map((c, i) => { const venc = !c.pagado && c.fecha && c.fecha < hoy; return `<tr><td>${i + 1}</td><td><input type="number" step="0.01" value="${esc(c.pct)}" onchange="setCuota('${esc(p.pid)}','${esc(c.cid)}','pct',this.value)" style="width:80px"></td>`
+        + cs.map((c, i) => { const venc = !c.pagado && c.fecha && c.fecha < hoy; const foco = CUOTA_ENLACE && CUOTA_ENLACE.gid === GID_ABIERTO && CUOTA_ENLACE.pid === p.pid && CUOTA_ENLACE.cid === c.cid; return `<tr${foco ? ' id="cuota-enlace-fila" tabindex="-1"' : ''}><td>${i + 1}</td><td><input type="number" step="0.01" value="${esc(c.pct)}" onchange="setCuota('${esc(p.pid)}','${esc(c.cid)}','pct',this.value)" style="width:80px"></td>`
           + `<td><input type="date" value="${esc(c.fecha || '')}" onchange="setCuota('${esc(p.pid)}','${esc(c.cid)}','fecha',this.value)" style="width:auto">${c.fecha ? '' : ' <span class="hint" style="margin:0">sin fecha</span>'}${venc ? ' <span class="pill bad">vencida</span>' : ''}</td>`
           + `<td class="num"><input type="number" step="0.01" value="${esc(Math.round(cuotaMonto(p, c) * 100) / 100)}" onchange="setCuota('${esc(p.pid)}','${esc(c.cid)}','monto',this.value)" style="width:120px;text-align:right" title="Monto de la cuota: si lo cambiás, se recalcula el %"></td><td class="cen"><input type="checkbox" ${c.pagado ? 'checked' : ''} onchange="setCuota('${esc(p.pid)}','${esc(c.cid)}','pagado',this.checked)"></td>`
           + `<td><button class="btn outline small" onclick="delCuota('${esc(p.pid)}','${esc(c.cid)}')">✕</button></td></tr>`; }).join('') + '</tbody></table>';
@@ -1586,7 +1619,7 @@ function htmlResumen(g){
   const aviso = (cond, texto, tipo, accion) => cond ? `<div class="alertas ${tipo === 'bad' ? 'red' : ''}" style="padding:4px 0;display:flex;align-items:center;gap:8px;justify-content:space-between"><span>${texto}</span>${accion ? `<button class="btn outline small" onclick="${accion}">Ver</button>` : ''}</div>` : '';
   const vs = (label, arr) => arr.length ? `verSel('${label}','${arr.join(',')}')` : '';
   let KPI_COB = null;
-  let html = `<div class="section-head"><h2>${esc(g.meta.nombre)}</h2><span class="hint" style="margin:0">${g.meta.activo ? 'Recibiendo respuestas' : 'Formulario cerrado'}${ref.origen !== 'hoy' ? ' · inicio del viaje ' + esc(fmtFecha(ref.fecha)) : ''}</span></div>@@KPIS@@<div class="res-grid">` + htmlWarnings(g) + htmlCompromisos(g);
+  let html = `<div class="section-head"><h2>${esc(g.meta.nombre)}</h2><span class="hint" style="margin:0">${g.meta.activo ? 'Recibiendo respuestas' : 'Formulario cerrado'}${ref.origen !== 'hoy' ? ' · inicio del viaje ' + esc(fmtFecha(ref.fecha)) : ''}</span></div>@@CUOTA@@<div class="res-grid">` + htmlWarnings(g) + '</div>@@KPIS@@<div class="res-grid">' + htmlCompromisos(g);
 
   html += `<div class="card"><h3>Pasajeros</h3>`
     + fila('Pasajeros activos', n, "irA('resp')")
@@ -1657,7 +1690,7 @@ function htmlResumen(g){
     + (qPago.length ? `<div class="hint" style="margin:0 0 4px"><strong>Cómo eligen pagar</strong></div>` + (Object.keys(eleccion).length ? Object.entries(eleccion).sort((a, b) => b[1] - a[1]).map(([v, c]) => fila(esc(v), c, `irA('resp',{medio:'f:${esc(v).replace(/'/g, "\\'")}'})`)).join('') : '<div class="hint">Sin respuestas todavía.</div>') : '')
     + fila('Con restricciones alimentarias o alergias', noNinguna('restricciones'), vs('Restricciones alimentarias o alergias', idsNo('restricciones'))) + fila('Con asistencia o movilidad especial', noNinguna('movilidad'), vs('Asistencia o movilidad especial', idsNo('movilidad'))) + fila('Con condiciones médicas informadas', noNinguna('medicas'), vs('Condiciones médicas', idsNo('medicas'))) + `</div>`;
 
-  return kpisGrupo(g, html, { n, invitados: invitados.length, completas, habs: lista.length, cob: KPI_COB }) + '</div>';
+  return kpisGrupo(g, html.replace('@@CUOTA@@', () => htmlCuotaEnlace()), { n, invitados: invitados.length, completas, habs: lista.length, cob: KPI_COB }) + '</div>';
 }
 function htmlRespuestas(g){
   const resps = respuestasActivas(g), lista = respuestasOrdenadas(g);

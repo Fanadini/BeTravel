@@ -1583,11 +1583,11 @@ function renderEditor(){
         </div>
         <div class="card">
           <div class="side-btns">
-            <button class="new-btn" onclick="abrirDeck(false)">Vista previa</button>
+            ${c.reservaId || c.estado === 'aceptada' ? `<button class="new-btn" onclick="convertirEnReserva()">${c.reservaId ? 'Ver reserva' : 'Convertir en reserva'}</button>` : ''}
+            <button class="new-btn ${c.reservaId || c.estado === 'aceptada' ? 'outline' : ''}" onclick="abrirDeck(false)">Vista previa</button>
             <button class="new-btn outline" onclick="abrirDeck(true)">Descargar PDF</button>
-            ${c.reservaId ? `<button class="new-btn outline" onclick="convertirEnReserva()">Ver reserva →</button>` : ''}
             <details class="mas-acc"><summary class="new-btn outline">Más acciones ▾</summary><div class="mas-acc-pop">
-              ${c.reservaId ? '' : `<button class="new-btn outline" onclick="convertirEnReserva()">Convertir en reserva</button>`}
+              ${!c.reservaId && c.estado !== 'aceptada' ? `<button class="new-btn outline" onclick="convertirEnReserva()">Convertir en reserva</button>` : ''}
               <button class="new-btn outline" onclick="duplicarCotizacion()">Duplicar</button>
               <button class="new-btn outline solo-admin" style="${CURRENT_USER.rol === 'admin' ? '' : 'display:none'}" onclick="abrirInformeContador()" title="Costo y venta de cada producto, para compartir con el contador">Informe para contador</button>
               <div style="text-align:center"><button class="link-danger" onclick="eliminarCotizacion()">Eliminar cotización</button></div>
