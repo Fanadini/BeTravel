@@ -302,29 +302,17 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 .panel-save-msg{font-size:11px;color:var(--green);text-align:center;height:16px}
 
 /* Calendario */
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--beige-d);border-radius:8px;overflow:hidden}
-.cal-weekday{text-align:center;font-size:10px;font-weight:600;color:rgba(43,43,43,.5);padding:6px 0;text-transform:uppercase;letter-spacing:.5px;background:var(--beige)}
-.cal-cell{background:var(--white);min-height:80px;padding:6px;font-size:11px}
-.cal-cell.cal-empty{background:var(--board)}
-.cal-cell.cal-today{box-shadow:inset 0 0 0 2px var(--bronze)}
-.cal-daynum{font-weight:600;color:rgba(43,43,43,.45);margin-bottom:4px}
-.cal-item{background:var(--teal-l);color:var(--teal);border-radius:4px;padding:2px 5px;margin-bottom:2px;font-size:10px;font-weight:500;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cal-item-bsp{background:rgba(201,122,26,.14);color:var(--amber)}
-.cal-item-tarjeta{background:rgba(184,50,50,.12);color:var(--red)}
-.cal-more{font-size:9.5px;color:rgba(43,43,43,.4);cursor:pointer;text-decoration:underline}
-.calendario-dia-lista{max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
-.calendario-dia-lista .cal-item{white-space:normal}
 
 @media (max-width:640px){
   .data-table{font-size:11px}
   .data-table th,.data-table td{padding:8px 8px}
-  .cal-cell{min-height:52px;padding:3px;font-size:9.5px}
 }
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="../favicon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="../favicon-512.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="calendario-agenda.css">
 </head>
 <body>
 
@@ -363,6 +351,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 </div>
 
 <!-- NAV -->
+<script src="calendario-agenda.js"></script>
 <script src="nav.js"></script>
 <script src="ordenar.js"></script>
 <script src="plegar.js"></script>
@@ -500,18 +489,8 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 
   <!-- CALENDARIO -->
   <div id="view-calendario" style="display:none">
-    <div class="section-head">
-      <h2>Calendario de viajes</h2>
-      <div style="display:flex;align-items:center;gap:10px">
-        <button class="new-btn outline" onclick="calMonthShift(-1)">‹</button>
-        <div id="calendario-mes-label" style="font-weight:600;color:var(--teal);min-width:140px;text-align:center"></div>
-        <button class="new-btn outline" onclick="calMonthShift(1)">›</button>
-      </div>
-    </div>
-    <div class="cal-grid" style="margin-bottom:1px">
-      <div class="cal-weekday">Dom</div><div class="cal-weekday">Lun</div><div class="cal-weekday">Mar</div><div class="cal-weekday">Mié</div><div class="cal-weekday">Jue</div><div class="cal-weekday">Vie</div><div class="cal-weekday">Sáb</div>
-    </div>
-    <div class="cal-grid" id="calendario-grid"></div>
+    <div class="section-head"><h2>Calendario de viajes</h2></div>
+    <div id="calendario-agenda" class="agenda-cal" aria-label="Calendario de viajes"></div>
   </div>
 
   <!-- FACTURAS -->
@@ -771,8 +750,8 @@ function attachListeners() {
       if (loadedOnce.reservas && loadedOnce.pasajeros) migratePasajerosEmbebidos();
     }, err => { setSyncStatus('err','Error de sync'); console.error(err); });
   });
-  db.ref('finanzas/compromisosGrupo').on('value', snap => { COMP_GRUPOS = snap.val() || {}; if (typeof renderResumen === 'function') renderResumen(); }, () => {});
-  db.ref('gruposIndex').on('value', snap => { GRUPOS_IDX = snap.val() || {}; if (Object.keys(COMP_GRUPOS || {}).length && typeof renderResumen === 'function') renderResumen(); const sel = document.getElementById('r-grupo'); if (sel) sel.innerHTML = grupoOptionsHtml(sel.value); }, () => {});
+  db.ref('finanzas/compromisosGrupo').on('value', snap => { COMP_GRUPOS = snap.val() || {}; renderResumen(); renderCalendario(); }, () => {});
+  db.ref('gruposIndex').on('value', snap => { GRUPOS_IDX = snap.val() || {}; if (Object.keys(COMP_GRUPOS || {}).length){ renderResumen(); renderCalendario(); } const sel = document.getElementById('r-grupo'); if (sel) sel.innerHTML = grupoOptionsHtml(sel.value); }, () => {});
   if (CURRENT_USER.rol === 'admin'){
     db.ref('finanzas/reservasCompartidas').on('value', snap => { SHARES = snap.val() || {}; SHARES_OK = true; renderReservasTable(); programarSyncPax(); }, () => {});
     db.ref('finanzas/pasajerosCompartidos').on('value', snap => { PAX_COMP = snap.val() || {}; PAXC_OK = true; programarSyncPax(); }, () => {});
@@ -1022,13 +1001,6 @@ function renderAll(){
 }
 
 // ── CALENDARIO ───────────────────────────────────────────────────────────
-let calendarioMes = todayISO().slice(0,7);
-function calMonthShift(delta){
-  const [y,m] = calendarioMes.split('-').map(Number);
-  const d = new Date(y, m-1+delta, 1);
-  calendarioMes = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-  renderCalendario();
-}
 function reservaPrimerPasajeroNombre(r){
   const ids = Object.keys(r.pasajeroIds||{});
   if (!ids.length) return '';
@@ -1036,56 +1008,31 @@ function reservaPrimerPasajeroNombre(r){
   return p ? pasajeroLabel(p) : '';
 }
 function renderCalendario(){
-  const wrap = document.getElementById('calendario-grid');
-  if (!wrap) return;
-  const [y,m] = calendarioMes.split('-').map(Number);
-  const label = document.getElementById('calendario-mes-label');
-  if (label) label.textContent = `${MESES_LABELS[m-1]} ${y}`;
-
-  const firstDay = new Date(y, m-1, 1);
-  const startWeekday = firstDay.getDay();
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const hoy = todayISO();
-
-  const reservasActivas = STATE.reservas.filter(r => r.estado!=='cancelado' && r.estado!=='perdida' && r.fechaInicio);
-  const bspPendientes = STATE.recordatorios.filter(item => item.tipo==='BSP' && !item.resuelto && item.fecha);
-  const tarjetaPendientes = computeCostosTarjetaPendientes().filter(c => c.fechaVencimiento);
-
-  const cells = [];
-  for (let i=0;i<startWeekday;i++) cells.push('<div class="cal-cell cal-empty"></div>');
-  for (let day=1; day<=daysInMonth; day++){
-    const dateStr = `${y}-${String(m).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-    const items = reservasActivas.filter(r => dateStr >= r.fechaInicio && dateStr <= (r.fechaFin || r.fechaInicio));
-    const bspDia = bspPendientes.filter(item => item.fecha===dateStr);
-    const tarjetaDia = tarjetaPendientes.filter(c => c.fechaVencimiento===dateStr);
-    const pointTags = [];
-    items.forEach(r => {
-      const primerPasajero = reservaPrimerPasajeroNombre(r);
-      const label = [r.concepto, primerPasajero].filter(Boolean).join(' · ') || r.codigo || r.cliente || '—';
-      pointTags.push(`<div class="cal-item" onclick="jumpTo('reservas','${r.id}')" title="${escHtml(r.cliente||'')}">${escHtml(label)}</div>`);
-    });
-    bspDia.forEach(item => {
-      pointTags.push(`<div class="cal-item cal-item-bsp" onclick="jumpTo('recordatorios','${item.id}')" title="Vencimiento de pago BSP">Vence BSP · ${fmtMoney(item.monto,item.moneda)}</div>`);
-    });
-    tarjetaDia.forEach(c => {
-      pointTags.push(`<div class="cal-item cal-item-tarjeta" onclick="jumpTo('costo-tarjeta','${c.reservaId}')" title="Vencimiento de tarjeta — ${escHtml(c.proveedor)}">Vence tarjeta · ${escHtml(c.proveedor)}</div>`);
-    });
-    CALENDARIO_DIA_ITEMS[dateStr] = pointTags;
-    const tags = pointTags.slice(0,3).join('');
-    const more = pointTags.length>3 ? `<div class="cal-more" onclick="openCalendarDay('${dateStr}')">+${pointTags.length-3} más</div>` : '';
-    cells.push(`<div class="cal-cell${dateStr===hoy?' cal-today':''}"><div class="cal-daynum">${day}</div>${tags}${more}</div>`);
-  }
-  wrap.innerHTML = cells.join('');
-}
-const CALENDARIO_DIA_ITEMS = {};
-function openCalendarDay(dateStr){
-  const items = CALENDARIO_DIA_ITEMS[dateStr] || [];
-  document.getElementById('modal-box').innerHTML = `
-    <button class="modal-close-x" onclick="closeForm()">✕</button>
-    <h3>${escHtml(fmtDate(dateStr))}</h3>
-    <div class="calendario-dia-lista">${items.join('')}</div>
-  `;
-  document.getElementById('modal').classList.add('open');
+  const box = document.getElementById('calendario-agenda');
+  const reservas = STATE.reservas.filter(r => !['cancelado','perdida'].includes(r.estado) && r.fechaInicio);
+  const bsp = STATE.recordatorios.filter(r => r.tipo === 'BSP' && !r.resuelto && r.fecha);
+  const tarjeta = computeCostosTarjetaPendientes();
+  const cuotas = computeCuotasGrupoPendientes();
+  CalendarioAgenda.mostrar(box, {
+    hoy:todayISO(),
+    eventos:dia => [
+      ...reservas.filter(r => dia >= r.fechaInicio && dia <= (r.fechaFin || r.fechaInicio)).map(r => ({
+        k:'r', t:[r.concepto, reservaPrimerPasajeroNombre(r)].filter(Boolean).join(' · ') || r.codigo || r.cliente || 'Reserva',
+        detalle:[r.cliente, fmtDate(r.fechaInicio) + (r.fechaFin && r.fechaFin !== r.fechaInicio ? ' – ' + fmtDate(r.fechaFin) : '')].filter(Boolean).join(' · '),
+        abrir:() => jumpTo('reservas', r.id)
+      })),
+      ...cuotas.filter(c => c.fecha === dia).map(c => ({
+        k:'p', t:c.proveedor + ' · ' + fmtMoney(c.monto, c.moneda), detalle:c.grupo + ' · Cuota ' + c.n,
+        href:'grupos.html?' + new URLSearchParams({g:c.gid, proveedor:c.pid, cuota:c.cid})
+      })),
+      ...bsp.filter(r => r.fecha === dia).map(r => ({
+        k:'b', t:'Vence BSP · ' + fmtMoney(r.monto, r.moneda), abrir:() => jumpTo('recordatorios', r.id)
+      })),
+      ...tarjeta.filter(c => c.fechaVencimiento === dia).map(c => ({
+        k:'t', t:'Vence tarjeta · ' + (c.proveedor || 'Proveedor sin especificar'), abrir:() => jumpTo('costo-tarjeta', c.reservaId)
+      }))
+    ]
+  });
 }
 
 // ── CAJA / FLUJO DE FONDOS ───────────────────────────────────────────────
