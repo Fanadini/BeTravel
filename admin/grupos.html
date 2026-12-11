@@ -75,6 +75,10 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
 .hab{background:var(--white);border:1px solid var(--beige-d);border-radius:10px;margin-bottom:10px;overflow:hidden}
 .res-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
 .res-grid .card{margin:0}
+.grupo-avisos{grid-column:1/-1}
+.grupo-avisos>summary{cursor:pointer;color:var(--teal);font-size:14px;font-weight:600;padding-block:6px}
+.grupo-avisos>summary .pill{margin-left:6px}
+.grupo-avisos[open]>summary{margin-bottom:6px}
 .hab-h{cursor:grab;color:rgba(43,43,43,.4);font-size:13px;letter-spacing:-3px;user-select:none;padding:0 4px}
 .hab-h:hover{color:var(--teal)}
 .hab-num{width:58px;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;color:var(--teal);padding:3px 6px;border:1.5px solid var(--beige-d);border-radius:6px;background:var(--white)}
@@ -1459,6 +1463,7 @@ function listaWarnings(g){
   return W;
 }
 let WARN_VER_OCULTOS = false, WARN_TODOS = false;
+const GRUPOS_AVISOS_PLEGADOS = new Set();
 // Desestimar: queda guardado en el grupo (grupos/{id}/warningsOcultos) para todos los usuarios. Si el problema cambia, el warning vuelve a aparecer.
 const warnId = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return 'w' + h.toString(36); };
 const warnPlano = t => t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").slice(0, 300);
@@ -1472,11 +1477,12 @@ function htmlWarnings(g){
   const ordenar = [...urgentes, ...revision], visibles = WARN_TODOS ? ordenar : ordenar.slice(0, 3);
   const fila = w => `<div class="wl"><span class="pill ${w.sev === 'bad' ? 'bad' : 'warn'}" aria-hidden="true">!</span><div class="wl-t">${w.txt}</div><div class="wl-a">${w.ver ? `<button class="btn small" onclick="${w.ver}">Ver</button>` : ''}<details class="wl-menu"><summary class="btn outline small">Resolver ▾</summary><div class="wl-pop">${w.acc || ''}<button class="btn outline small" title="No aplica: dejar de mostrar este aviso" onclick="desestimarWarn('${kq(w.txt)}')">Desestimar</button></div></details></div></div>`;
   const seccion = (t, arr, siVacio) => `<h4 class="wl-sub">${t} (${arr.length})</h4>` + (arr.length ? arr.filter(w => visibles.includes(w)).map(fila).join('') : `<p class="hint">${siVacio}</p>`);
-  return `<section class="card" style="grid-column:1/-1"><h3>Avisos del grupo</h3>`
+  return `<details class="card grupo-avisos" ${GRUPOS_AVISOS_PLEGADOS.has(GID_ABIERTO) ? '' : 'open'}>
+    <summary onclick="this.parentElement.open ? GRUPOS_AVISOS_PLEGADOS.add(GID_ABIERTO) : GRUPOS_AVISOS_PLEGADOS.delete(GID_ABIERTO)">Avisos del grupo <span class="pill">${W.length}</span></summary>`
     + seccion('Requiere acción', urgentes, 'Sin avisos urgentes.')
     + seccion('Para revisar', revision, 'Sin avisos para revisar.')
     + (W.length > 3 ? `<button type="button" class="btn outline small" aria-expanded="${WARN_TODOS}" onclick="WARN_TODOS=!WARN_TODOS;render();document.getElementById('ver-avisos-grupo')?.focus()" id="ver-avisos-grupo">${WARN_TODOS ? 'Mostrar menos' : 'Ver los ' + (W.length - 3) + ' avisos restantes'}</button>` : '')
-    + (ocultos.length ? `<div class="hint" style="margin:8px 0 0"><a href="#" class="lnk" onclick="verOcultosWarn();return false">${WARN_VER_OCULTOS ? '▾' : '▸'} ${ocultos.length} desestimado${ocultos.length === 1 ? '' : 's'}</a></div>` + (WARN_VER_OCULTOS ? ocultos.map(w => `<div class="ocu" style="gap:8px;opacity:.75"><div class="nom" style="flex:1">${w.txt}</div><button class="btn outline small" onclick="restaurarWarn('${kq(w.txt)}')">Restaurar</button></div>`).join('') : '') : '') + '</section>';
+    + (ocultos.length ? `<div class="hint" style="margin:8px 0 0"><a href="#" class="lnk" onclick="verOcultosWarn();return false">${WARN_VER_OCULTOS ? '▾' : '▸'} ${ocultos.length} desestimado${ocultos.length === 1 ? '' : 's'}</a></div>` + (WARN_VER_OCULTOS ? ocultos.map(w => `<div class="ocu" style="gap:8px;opacity:.75"><div class="nom" style="flex:1">${w.txt}</div><button class="btn outline small" onclick="restaurarWarn('${kq(w.txt)}')">Restaurar</button></div>`).join('') : '') : '') + '</details>';
 }
 // ── COMPROMISOS CON PROVEEDORES (aéreo, hotel…): total, cuotas con % y fecha (o sin fecha), y si ya se pagó ──
 // Se guardan en finanzas/compromisosGrupo/{grupo}/{proveedor} (solo personal: las cuentas cotizador no los ven).
@@ -1619,7 +1625,7 @@ function htmlResumen(g){
   const aviso = (cond, texto, tipo, accion) => cond ? `<div class="alertas ${tipo === 'bad' ? 'red' : ''}" style="padding:4px 0;display:flex;align-items:center;gap:8px;justify-content:space-between"><span>${texto}</span>${accion ? `<button class="btn outline small" onclick="${accion}">Ver</button>` : ''}</div>` : '';
   const vs = (label, arr) => arr.length ? `verSel('${label}','${arr.join(',')}')` : '';
   let KPI_COB = null;
-  let html = `<div class="section-head"><h2>${esc(g.meta.nombre)}</h2><span class="hint" style="margin:0">${g.meta.activo ? 'Recibiendo respuestas' : 'Formulario cerrado'}${ref.origen !== 'hoy' ? ' · inicio del viaje ' + esc(fmtFecha(ref.fecha)) : ''}</span></div>@@CUOTA@@<div class="res-grid">` + htmlWarnings(g) + '</div>@@KPIS@@<div class="res-grid">' + htmlCompromisos(g);
+  let html = `<div class="section-head"><h2>${esc(g.meta.nombre)}</h2><span class="hint" style="margin:0">${g.meta.activo ? 'Recibiendo respuestas' : 'Formulario cerrado'}${ref.origen !== 'hoy' ? ' · inicio del viaje ' + esc(fmtFecha(ref.fecha)) : ''}</span></div>@@CUOTA@@@@KPIS@@<div class="res-grid">` + htmlWarnings(g) + htmlCompromisos(g);
 
   html += `<div class="card"><h3>Pasajeros</h3>`
     + fila('Pasajeros activos', n, "irA('resp')")
