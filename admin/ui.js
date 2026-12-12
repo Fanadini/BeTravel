@@ -149,7 +149,7 @@
   function setColF(clave, lista){ COLF[clave] = lista; Object.keys(PAG).forEach(function(k){ PAG[k].pag = 1; }); revisar(); }
   function abrirEditorCol(barra, clave, t, col, ancla, idx){
     cerrarPop();
-    var tp = tipoCol(t, col.i), f = idx != null ? COLF[clave][idx] : { i: col.i, op: tp === 'txt' ? 'c' : tp === 'num' ? 'ge' : 'gt', v: '', v2: '', tipo: tp };
+    var prev = idx != null ? COLF[clave][idx] : null, tp = prev ? prev.tipo : (col.i < 0 ? 'txt' : tipoCol(t, col.i)), f = prev ? prev : { i: col.i, op: tp === 'txt' ? 'c' : tp === 'num' ? 'ge' : 'gt', v: '', v2: '', tipo: tp };
     var p = document.createElement('div'); p.className = 'ui-pop';
     var r = ancla.getBoundingClientRect(), rb = barra.getBoundingClientRect();
     p.style.left = Math.max(0, r.left - rb.left) + 'px'; p.style.top = (r.bottom - rb.top + 4) + 'px';
