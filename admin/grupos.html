@@ -208,6 +208,7 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
   .cuota-enlace p{margin:6px 0;line-height:1.45}
   #cuota-enlace-fila td{background:#eef6f3}
   .wl-sub{margin:12px 0 4px;color:var(--teal);font-size:13px}
+.comp-ro{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}.comp-ro th,.comp-ro td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #eee}.comp-ro th{font-size:11px;font-weight:600;color:#6b6b6b;white-space:nowrap}.comp-ro th.num,.comp-ro td.num{text-align:right;white-space:nowrap}.comp-ro td:last-child,.comp-ro th:last-child{white-space:nowrap;padding-left:18px}
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="../favicon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="../favicon-512.png">
@@ -1093,10 +1094,10 @@ function toggleRepCuota(i){ REP_CUOTA_ABIERTA.has(i) ? REP_CUOTA_ABIERTA.delete(
 function setRepVista(v){ REP_VISTA = v; verReporteCuenta(); }
 function setRepSaldo(v){ REP_SALDO = v; verReporteCuenta(); }
 function compromisosTablaHtml(provs, hoy){
-  return `<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>Proveedor</th><th class="num">Comprometido</th><th class="num">Pagado</th><th class="num">Pendiente</th><th>Cuotas</th></tr></thead><tbody>${provs.map(p => {
+  return `<div style="overflow-x:auto"><table class="comp-ro"><thead><tr><th>Proveedor</th><th class="num">Comprometido</th><th class="num">Pagado</th><th class="num">Pendiente</th><th>Cuotas</th></tr></thead><tbody>${provs.map(p => {
       const mm = p.moneda || 'USD', cs = nCuotas(p), comp = cs.reduce((a, c) => a + cuotaMonto(p, c), 0), pag = cs.filter(c => c.pagado).reduce((a, c) => a + cuotaMonto(p, c), 0), venc = cs.filter(c => !c.pagado && c.fecha && c.fecha < hoy).length;
       return `<tr><td>${esc(p.nombre || 'Sin nombre')}<div class="hint" style="margin:0">${esc(p.tipo || '')}</div></td><td class="num">${moneyG(comp, mm)}</td><td class="num">${moneyG(pag, mm)}</td><td class="num">${moneyG(comp - pag, mm)}</td><td>${cs.filter(c => c.pagado).length} de ${cs.length} pagadas${venc ? ` <span class="pill bad">${venc} vencida${venc === 1 ? '' : 's'}</span>` : ''}</td></tr>`;
-    }).join('')}</tbody></table>`;
+    }).join('')}</tbody></table></div>`;
 }
 function reporteCuentaHtml(g){
   const resps = respuestasActivas(g), ref = refViaje(g), asg = asignaciones(g), mon = (g.meta.precios || {}).moneda || 'USD', m = x => moneyG(x, mon);

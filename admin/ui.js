@@ -64,7 +64,9 @@
   // ── Filtros como etiquetas ──
   var POP = null;
   function cerrarPop(){ if (POP && POP.parentNode) POP.parentNode.removeChild(POP); POP = null; }
-  document.addEventListener('click', function(e){ if (POP && !POP.contains(e.target) && !(e.target.closest && e.target.closest('.ui-chips'))) cerrarPop(); });
+  // Cierra el menú al tocar afuera. Si el clic fue sobre algo que ya no está en la página (el menú anterior que se
+  // reemplazó por el editor del filtro), no se cierra: si no, el editor desaparecía apenas se abría.
+  document.addEventListener('click', function(e){ if (POP && document.contains(e.target) && !POP.contains(e.target) && !(e.target.closest && e.target.closest('.ui-chips'))) cerrarPop(); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') cerrarPop(); });
 
   function porDefecto(c){ if (c.tagName === 'SELECT') return c.dataset.default != null ? c.dataset.default : (c.options[0] ? c.options[0].value : ''); return ''; }
@@ -91,7 +93,8 @@
     if (c.tagName === 'SELECT') h += [].map.call(c.options, function(o, i){ return o.disabled || o.hidden ? '' : '<button type="button" class="it' + (c.selectedIndex === i ? ' on' : '') + '" data-i="' + i + '">' + esc(o.text) + '</button>'; }).join('');
     else h += '<div class="tx"><input type="text" value="' + esc(c.value) + '" placeholder="Contiene…"><button type="button" class="ui-cbtn">Aplicar</button></div>';
     p.innerHTML = h; barra.appendChild(p); POP = p;
-    if (c.tagName === 'SELECT') p.onclick = function(e){ var b = e.target.closest('button.it'); if (!b) return; cerrarPop(); poner(c, c.options[+b.dataset.i].value); };
+    p.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (c.tagName === 'SELECT') p.onclick = function(e){ e.stopPropagation(); var b = e.target.closest('button.it'); if (!b) return; cerrarPop(); poner(c, c.options[+b.dataset.i].value); };
     else { var inp = p.querySelector('input'), ap = function(){ cerrarPop(); poner(c, inp.value.trim()); }; inp.focus(); inp.onkeydown = function(e){ if (e.key === 'Enter') ap(); }; p.querySelector('button').onclick = ap; }
   }
   function abrirMenu(barra, ctrls, ancla){
@@ -102,7 +105,7 @@
     p.style.left = Math.max(0, r.left - rb.left) + 'px'; p.style.top = (r.bottom - rb.top + 4) + 'px';
     p.innerHTML = '<div class="tt">Filtrar por</div>' + (lib.length ? lib.map(function(c){ return '<button type="button" class="it" data-k="' + ctrls.indexOf(c) + '">' + esc(etiqueta(c)) + '</button>'; }).join('') : '<div class="tt" style="text-transform:none;letter-spacing:0">Ya están todos los filtros en uso.</div>');
     barra.appendChild(p); POP = p;
-    p.onclick = function(e){ var b = e.target.closest('button.it'); if (!b) return; abrirEditor(barra, ctrls[+b.dataset.k], ancla); };
+    p.onclick = function(e){ e.stopPropagation(); var b = e.target.closest('button.it'); if (!b) return; abrirEditor(barra, ctrls[+b.dataset.k], ancla); };
   }
   function chips(cont){
     var clave = cont.getAttribute('data-chips') || 'f';
