@@ -86,7 +86,7 @@
   function poner(c, v){ c.value = v; disparar(c); }
 
   // ── Filtros por columna con criterios (contiene, igual, mayor, menor, entre, vacío…) ──
-  var COLF = {};
+  var COLF = {}, QLIB = {};
   var OPS = {
     txt: [['c','contiene'],['nc','no contiene'],['eq','es igual a'],['ne','es distinto de'],['sw','empieza con'],['ew','termina con'],['v','está vacío'],['nv','no está vacío']],
     num: [['eq','='],['ne','≠'],['gt','>'],['ge','≥'],['lt','<'],['le','≤'],['bt','entre'],['v','está vacío'],['nv','no está vacío']],
@@ -140,7 +140,7 @@
   function filtrarTabla(t, clave){
     var fs = COLF[clave] || [], cambio = false;
     filasDatos(t).forEach(function(r){
-      var ok = fs.every(function(f){ return cumple(f, celdaTxt(r, f.i)); });
+      var q = norm(QLIB[clave] || '').replace(/[.,·]/g, ' ').replace(/\s+/g, ' ').trim(), ok = fs.every(function(f){ return cumple(f, celdaTxt(r, f.i)); }) && (!q || norm(celdaTxt(r, -1)).replace(/[.,·]/g, ' ').replace(/\s+/g, ' ').indexOf(q) >= 0);
       if (r.__uiFiltrada !== !ok){ r.__uiFiltrada = !ok; cambio = true; }
       if (!t.hasAttribute('data-paginar')){ var d = ok ? '' : 'none'; if (r.style.display !== d) r.style.display = d; }
     });
@@ -209,7 +209,7 @@
       + cols.map(function(c, j){ return '<button type="button" class="it" data-c="' + j + '">' + esc(c.nombre) + '</button>'; }).join('')
       + (lib.length || cols.length ? '' : '<div class="tt" style="text-transform:none;letter-spacing:0">Ya están todos los filtros en uso.</div>');
     barra.appendChild(p); POP = p;
-    buscadorPop(p, t ? function(q){ if (!q) return; cerrarPop(); setColF(clave, (COLF[clave] || []).concat([{ i: -1, op: 'c', v: q, v2: '', tipo: 'txt', nombre: 'Texto' }])); } : null);
+    buscadorPop(p);
     p.onclick = function(e){ e.stopPropagation(); var b = e.target.closest('button.it'); if (!b) return; if (b.dataset.c != null) abrirEditorCol(barra, clave, t, cols[+b.dataset.c], ancla); else abrirEditor(barra, ctrls[+b.dataset.k], ancla); };
   }
   function chips(cont){
@@ -229,8 +229,16 @@
       var foco = document.activeElement === f, sel = foco && f.setSelectionRange ? [f.selectionStart, f.selectionEnd] : null;
       var w = document.createElement('span'); w.className = 'ui-fijo'; barra.insertBefore(w, barra.firstChild); w.appendChild(f);
       if (foco){ f.focus(); if (sel) try { f.setSelectionRange(sel[0], sel[1]); } catch (e) {} } } });
-    [].slice.call(barra.querySelectorAll('.ui-fijo')).forEach(function(w){ if (!w.firstChild || fijos.indexOf(w.firstChild) < 0) w.parentNode.removeChild(w); });
+    [].slice.call(barra.querySelectorAll('.ui-fijo:not(.ui-q)')).forEach(function(w){ if (!w.firstChild || fijos.indexOf(w.firstChild) < 0) w.parentNode.removeChild(w); });
     [].slice.call(barra.querySelectorAll('.ui-chip, .ui-cbtn.ui-add, .ui-cbtn.ui-clr')).forEach(function(x){ x.parentNode.removeChild(x); });
+    var qw = barra.querySelector('.ui-q');
+    if (t && !fijos.length && !qw){
+      qw = document.createElement('span'); qw.className = 'ui-q ui-fijo';
+      qw.innerHTML = '<input type="search" placeholder="Buscar en la tabla…">';
+      var fi = barra.querySelector('.ui-fijo'); barra.insertBefore(qw, fi ? fi.nextSibling : barra.firstChild);
+      var qi = qw.firstChild; qi.value = QLIB[clave] || ''; var tm = null;
+      qi.oninput = function(){ clearTimeout(tm); tm = setTimeout(function(){ QLIB[clave] = qi.value.trim(); Object.keys(PAG).forEach(function(k){ PAG[k].pag = 1; }); revisar(); }, 150); };
+    }
     var act = ctrls.filter(activo);
     act.forEach(function(c){
       var ch = document.createElement('span'); ch.className = 'ui-chip';
@@ -245,7 +253,7 @@
       barra.appendChild(ch);
     });
     if (ctrls.length || cols.length){ var add = document.createElement('button'); add.type = 'button'; add.className = 'ui-cbtn ui-add'; add.textContent = '+ Filtro'; add.onclick = function(e){ e.stopPropagation(); abrirMenu(barra, ctrls, add, cols, clave, t); }; barra.appendChild(add); }
-    if (act.length || (COLF[clave] || []).length){ var clr = document.createElement('button'); clr.type = 'button'; clr.className = 'ui-cbtn ui-clr'; clr.textContent = 'Limpiar'; clr.onclick = function(){ cerrarPop(); act.forEach(function(c){ if (document.body.contains(c)) poner(c, porDefecto(c)); }); if ((COLF[clave] || []).length) setColF(clave, []); }; barra.appendChild(clr); }
+    if (act.length || (COLF[clave] || []).length || QLIB[clave]){ var clr = document.createElement('button'); clr.type = 'button'; clr.className = 'ui-cbtn ui-clr'; clr.textContent = 'Limpiar'; clr.onclick = function(){ cerrarPop(); act.forEach(function(c){ if (document.body.contains(c)) poner(c, porDefecto(c)); }); if (QLIB[clave]){ QLIB[clave] = ''; var qq = barra.querySelector('.ui-q input'); if (qq) qq.value = ''; } setColF(clave, []); }; barra.appendChild(clr); }
     cont.style.display = 'none';
     if (t){ t.__uiClave = clave; filtrarTabla(t, clave); }
   }
