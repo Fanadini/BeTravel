@@ -39,6 +39,13 @@
     siguiente.classList.add('agenda-siguiente');
     const hoy = boton('Hoy', 'Ir a hoy', () => seleccionar(opciones.hoy, '[data-dia="' + opciones.hoy + '"]'));
     cab.append(anterior, nodo('h3', 'agenda-mes', capitalizar(mesFormato.format(elegido))), hoy, siguiente);
+    // Selector Mes / Viajes (si la página pasa la lista de viajes): Viajes muestra 6 meses con una barra por viaje confirmado
+    if (opciones.viajes){
+      const sw = nodo('div', 'agenda-vista');
+      [['mes', 'Mes'], ['viajes', 'Viajes']].forEach(([k, l]) => { const b = boton(l, 'Ver ' + l.toLowerCase(), () => { estado.vista = k; mostrar(box, opciones); }); b.setAttribute('aria-pressed', String((estado.vista || 'mes') === k)); sw.append(b); });
+      cab.append(sw);
+    }
+    if (opciones.viajes && estado.vista === 'viajes'){ box.replaceChildren(cab, viajesGantt(y, m, opciones, dia => { estado.vista = 'mes'; estado.dia = dia; mostrar(box, opciones); })); return; }
 
     const grilla = nodo('div', 'agenda-mes-grid');
     ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].forEach(d => grilla.append(nodo('span','agenda-semana',d)));
@@ -81,6 +88,31 @@
       pie.append(link);
     }
     box.replaceChildren(cab, grilla, pie);
+  }
+  const mesCorto = new Intl.DateTimeFormat('es-AR', { month:'short' });
+  function viajesGantt(y, m, opciones, irA){
+    const meses = [...Array(6)].map((_, i) => new Date(y, m + i, 1)), ini = iso(meses[0]), finD = new Date(y, m + 6, 0), fin = iso(finD);
+    const total = (finD - meses[0]) / 864e5 + 1, pos = d => Math.max(0, Math.min(total, (fecha(d) - fecha(ini)) / 864e5));
+    const g = nodo('div', 'agenda-gantt');
+    const cab = nodo('div', 'agenda-gantt-meses');
+    meses.forEach(d => cab.append(nodo('span', '', capitalizar(mesCorto.format(d).replace('.', '')))));
+    g.append(cab);
+    const vs = opciones.viajes.filter(v => v.desde && v.desde <= fin && (v.hasta || v.desde) >= ini).sort((a, b) => a.desde.localeCompare(b.desde));
+    if (!vs.length) g.append(nodo('p', 'agenda-vacia', 'No hay viajes confirmados en estos meses.'));
+    vs.forEach(v => {
+      const fila = nodo('div', 'agenda-gantt-fila');
+      const f = x => +x.slice(8) + '/' + String(+x.slice(5, 7));
+      const et = nodo('a', 'agenda-gantt-nombre', v.t); if (v.href) et.href = v.href;
+      et.append(nodo('small', '', f(v.desde) + ((v.hasta && v.hasta !== v.desde) ? ' al ' + f(v.hasta) : '')));
+      const pista = nodo('div', 'agenda-gantt-pista');
+      const a = pos(v.desde), b = pos(v.hasta || v.desde) + 1;
+      const bar = nodo('button', 'agenda-gantt-barra', '');
+      bar.type = 'button'; bar.title = v.t + ' · ver en el mes';
+      bar.style.left = (a / total * 100) + '%'; bar.style.width = Math.max(4, (b - a) / total * 100) + '%';
+      bar.onclick = () => irA(v.desde);
+      pista.append(bar); fila.append(et, pista); g.append(fila);
+    });
+    return g;
   }
   window.CalendarioAgenda = { mostrar };
 })();

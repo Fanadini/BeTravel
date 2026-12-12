@@ -257,6 +257,14 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 .nueva-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(15,61,62,.18);padding:6px;display:flex;flex-direction:column;min-width:180px}
 .nueva-pop button{font:500 13px Inter,sans-serif;text-align:left;padding:9px 12px;border:0;background:none;border-radius:6px;cursor:pointer;color:var(--dark,#2B2B2B)}.nueva-pop button:hover{background:rgba(15,61,62,.06)}
 .cards-cot{display:none}
+.vista-sw{display:inline-flex;border:1px solid var(--beige-d,#d5cec3);border-radius:8px;overflow:hidden;background:#fff}.vista-sw button{font:500 12px Inter,sans-serif;padding:6px 12px;border:0;background:none;cursor:pointer;color:rgba(43,43,43,.7)}.vista-sw button.on{background:var(--teal,#0F3D3E);color:#fff}
+.cot-filtros .ui-chips{margin:0 0 0 auto}
+.tablero-cot{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.tb-col{background:rgba(255,255,255,.55);border-radius:12px;padding:10px;min-height:220px;transition:background .15s}.tb-col.drop{background:rgba(15,61,62,.1)}
+.tb-col h4{margin:2px 4px 10px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:rgba(43,43,43,.55)}.tb-col h4 span{color:rgba(43,43,43,.4);margin-left:4px}
+.tb-card{background:#fff;border-radius:10px;padding:10px 12px;margin:0 0 8px;cursor:grab;font-size:12.5px}.tb-card:active{cursor:grabbing}.tb-card b{display:block;color:var(--teal,#0F3D3E);font-size:13px}.tb-card small{display:block;color:rgba(43,43,43,.6);margin-top:3px}
+.tb-vacia{font-size:12px;color:rgba(43,43,43,.4);padding:8px 4px}
+#view-list.modo-tablero .cards-cot{display:none!important}
 @media (max-width: 700px) {
   #view-list .table-scroll { display: none; }
   .cards-cot { display: block; }
@@ -574,6 +582,7 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
 <!-- NAV -->
 <script src="tarjetas-cifras.js"></script>
 <script src="nav.js"></script>
+<script src="ui.js"></script>
 <script src="ordenar.js"></script>
 <script>AdminNav.mount({ pagina:'cotizador', sync:true });</script>
 
@@ -593,8 +602,10 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
     </div>
     <div class="seg-tabs" id="seg-tabs"></div>
     <div class="cot-kpis" id="cot-kpis"></div>
-    <div class="cot-filtros"><div class="seg-tabs est-tabs" id="est-tabs"></div><select id="f-creador" onchange="setCreador(this.value)" class="no-solo-cot"></select></div>
+    <div class="cot-filtros"><div class="seg-tabs est-tabs" id="est-tabs"></div><div class="no-solo-cot" data-chips="cot"><select id="f-creador" data-label="Creada por" onchange="setCreador(this.value)"></select></div>
+      <div class="vista-sw"><button id="vw-lista" onclick="setVista('lista')">Lista</button><button id="vw-tablero" onclick="setVista('tablero')">Tablero</button></div></div>
     <div id="cards-cot" class="cards-cot"></div>
+    <div id="tablero-cot" class="tablero-cot"></div>
     <div class="table-scroll"><table class="data-table">
       <thead><tr><th>Código</th><th>Cliente</th><th>Propuesta</th><th>Fechas</th><th>Pax</th><th>Total</th><th>Estado</th><th>Seguimiento</th><th>Actualizada</th><th class="no-solo-cot">Creada por</th><th></th></tr></thead>
       <tbody id="tbody-cot"></tbody>
@@ -1252,6 +1263,16 @@ const LSset = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let EST = LS('bt_cot_est', 'activas'), CREADOR = LS('bt_cot_creador', '');
 function setEst(v){ EST = v; LSset('bt_cot_est', v); renderList(); }
 function setCreador(v){ CREADOR = v; LSset('bt_cot_creador', v); renderList(); }
+let VISTA = LS('bt_cot_vista', 'lista');
+function setVista(v){ VISTA = v; LSset('bt_cot_vista', v); renderList(); }
+// Vista tablero: una columna por estado; arrastrar una tarjeta a otra columna cambia el estado (con aviso y Deshacer)
+function tableroHTML(items){
+  const cols = [['borrador', 'Borrador'], ['enviada', 'Enviada'], ['aceptada', 'Aceptada'], ['rechazada', 'Perdida']];
+  return cols.map(([k, l]) => { const its = items.filter(c => (c.estado || 'borrador') === k);
+    return `<div class="tb-col" data-est="${k}" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="soltarCot(event,'${k}')"><h4>${l} <span>${its.length || ''}</span></h4>${its.map(c => { const { t, desde } = montoCot(c), sg = seguimiento(c);
+      return `<div class="tb-card" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${c.id}')" onclick="abrirCotizacion('${c.id}')"><b>${escHtml(c.codigo || '—')}</b><div>${escHtml(c.cliente || '—')} · ${escHtml(c.titulo || c.destino || '')}</div><small>${desde ? 'desde ' : ''}${fmtMoney(t.precio, c.moneda)}${sg.t !== '—' && k === 'enviada' ? ' · <span class="' + sg.cls + '">' + escHtml(sg.t.replace(/^Enviada /, '')) + '</span>' : ''}</small></div>`; }).join('') || '<div class="tb-vacia">Sin cotizaciones</div>'}</div>`; }).join('');
+}
+function soltarCot(e, est){ e.preventDefault(); document.querySelectorAll('.tb-col.drop').forEach(x => x.classList.remove('drop')); const id = e.dataTransfer.getData('text/plain'); const c = COTS.find(x => x.id === id); if (c && (c.estado || 'borrador') !== est) rapEstado(id, est); }
 const pasaEst = c => EST === 'activas' ? (c.estado === 'borrador' || c.estado === 'enviada' || !c.estado) : EST === 'aceptadas' ? c.estado === 'aceptada' : EST === 'perdidas' ? c.estado === 'rechazada' : true;
 let NOMBRES_USU = {};
 function correoCreador(email){ return String(email || '').trim().toLowerCase(); }
@@ -1274,6 +1295,7 @@ function seguimiento(c){
 function montoCot(c){ const tops = totalesPorOpcion(c), t = tops.reduce((a, x) => x.t.precio < a.precio ? x.t : a, tops[0].t); return { t, desde: tops.length > 1 }; }
 function sumaMon(lista){ const m = {}; lista.forEach(c => { const mo = c.moneda || 'USD'; m[mo] = (m[mo] || 0) + (montoCot(c).t.precio || 0); }); return Object.keys(m).map(k => fmtMoney(m[k], k)).join(' · ') || '—'; }
 function renderList(){
+  if (location.hash === '#nueva'){ history.replaceState(null, '', location.pathname + location.search); const m = document.querySelector('.nueva-menu'); if (m) m.setAttribute('open', ''); }
   const tbody = document.getElementById('tbody-cot');
   const q = (document.getElementById('search').value||'').trim().toLowerCase();
   const n = k => COTS.filter(c => segDe(c) === k).length;
@@ -1319,6 +1341,13 @@ function renderList(){
       return `<option value="${escHtml(correo)}" ${CREADOR === correo ? 'selected' : ''}>${escHtml(etiqueta)}</option>`;
     }).join('');
   }
+  const tb = document.getElementById('tablero-cot'), enTablero = VISTA === 'tablero';
+  ['vw-lista', 'vw-tablero'].forEach(i => { const b = document.getElementById(i); if (b) b.classList.toggle('on', (i === 'vw-tablero') === enTablero); });
+  const wrapT = document.querySelector('#view-list .table-scroll'); if (wrapT) wrapT.style.display = enTablero ? 'none' : '';
+  if (et) et.style.display = enTablero ? 'none' : '';
+  document.getElementById('view-list').classList.toggle('modo-tablero', enTablero);
+  if (tb){ tb.style.display = enTablero ? '' : 'none';
+    if (enTablero) tb.innerHTML = tableroHTML(delSeg.filter(c => !CREADOR || nombreCreador(c.creadoPor, c.creadoPorNombre) === CREADOR).filter(c => !q || [c.codigo,c.cliente,c.titulo,c.destino].join(' ').toLowerCase().includes(q))); }
   const items = delSeg
     .filter(pasaEst)
     .filter(c => !CREADOR || correoCreador(c.creadoPor) === CREADOR)
@@ -1378,8 +1407,10 @@ function abrirVersionCotizacion(fecha){
 function rapEstado(id, v){
   const c = COTS.find(x => x.id === id); if (!c) return;
   const up = { ...datosEstadoCotizacion(c, v), updatedAt: Date.now(), updatedBy: CURRENT_USER.email };
+  const antes = Object.fromEntries(Object.keys(up).map(k => [k, c[k] === undefined ? null : clonar(c[k])]));
   Object.assign(c, up); renderList();
   COT_REF.child(id).update(up).catch(handleWriteError);
+  if (window.UI) UI.toast(`${c.codigo || 'Cotización'} pasó a ${ESTADOS_COT[v] || v}`, { deshacer: () => { Object.assign(c, antes); renderList(); COT_REF.child(id).update(antes).catch(handleWriteError); } });
 }
 
 // ── CÓDIGOS (el prefijo y el código de cada cotización los cambia un admin) ──

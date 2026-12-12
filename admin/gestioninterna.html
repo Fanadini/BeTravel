@@ -212,6 +212,20 @@ body{font-family:'Inter',sans-serif;background:var(--board);color:var(--dark);he
 details.mas-datos{margin:6px 0 12px;padding:10px 0 0;border-top:1px solid var(--ui-linea,rgba(213,206,195,.55))}
 details.mas-datos>summary{font-size:12px;font-weight:600;margin-bottom:8px}
 details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-left:4px}
+#pagos-list:empty,#costos-list:empty,#cotizado-list:empty,#comprobantes-list:empty,#facturacion-list:empty{border:1px dashed var(--beige-d);border-radius:12px;padding:18px 16px;text-align:center;background:#fff;margin-bottom:8px}
+#pagos-list:empty::before,#costos-list:empty::before,#cotizado-list:empty::before,#comprobantes-list:empty::before,#facturacion-list:empty::before{display:block;font-weight:600;color:var(--teal);font-size:13px;margin-bottom:3px}
+#pagos-list:empty::after,#costos-list:empty::after,#cotizado-list:empty::after,#comprobantes-list:empty::after,#facturacion-list:empty::after{display:block;font-size:12px;color:rgba(43,43,43,.6)}
+#pagos-list:empty::before{content:'Todavía no hay pagos en esta reserva'}#pagos-list:empty::after{content:'Registre el primer pago para que se calcule el saldo.'}
+#costos-list:empty::before{content:'Todavía no hay costos cargados'}#costos-list:empty::after{content:'Cargue lo que se le paga a cada proveedor para ver el margen.'}
+#cotizado-list:empty::before{content:'Todavía no hay valor cotizado'}#cotizado-list:empty::after{content:'Cargue lo que se le cobra al cliente, servicio por servicio.'}
+#comprobantes-list:empty::before{content:'Sin comprobantes'}#comprobantes-list:empty::after{content:'Guarde acá los links a facturas y vouchers de esta reserva.'}
+#facturacion-list:empty::before{content:'Sin facturas cargadas'}#facturacion-list:empty::after{content:'Cargue cada factura emitida (normalmente, solo la comisión).'}
+#pagos-list:empty+.add-item-btn,#costos-list:empty+.add-item-btn,#cotizado-list:empty+.add-item-btn,#comprobantes-list:empty+.add-item-btn,#facturacion-list:empty+.add-item-btn{background:var(--teal);color:#fff;border-style:solid;border-color:var(--teal)}
+details.hist>summary{cursor:pointer;list-style:none;font-size:14px;font-weight:600;color:var(--dark)}details.hist>summary::-webkit-details-marker{display:none}
+details.hist>summary::before{content:'▸ ';color:var(--teal)}details.hist[open]>summary::before{content:'▾ '}details.hist>summary span{font-weight:400;font-size:12px;color:rgba(43,43,43,.55);margin-left:6px}
+.hist-tl{position:relative;padding-left:20px;margin-top:12px}.hist-tl:before{content:'';position:absolute;left:5px;top:4px;bottom:4px;width:2px;background:var(--beige-d)}
+.hist-i{position:relative;margin:0 0 10px;font-size:13px;color:var(--teal);font-weight:500}.hist-i:before{content:'';position:absolute;left:-20px;top:3px;width:10px;height:10px;border-radius:99px;border:2px solid var(--teal);background:#fff}
+.hist-i small{display:block;font-size:11px;color:rgba(43,43,43,.5);font-weight:400}
 #reserva-panel .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:22px;align-items:start;max-width:1900px;margin:0 auto}
 #reserva-panel .pcol{min-width:0}
 #reserva-panel .psec{background:var(--white);border:1px solid var(--beige-d);border-radius:12px;padding:16px 18px;margin-bottom:18px}
@@ -350,6 +364,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
 <script src="calendario-agenda.js"></script>
 <script src="tarjetas-cifras.js"></script>
 <script src="nav.js"></script>
+<script src="ui.js"></script>
 <script src="ordenar.js"></script>
 <script src="plegar.js"></script>
 <script>AdminNav.mount({ pagina:'gestion', sync:true });</script>
@@ -416,7 +431,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
       <button class="new-btn" onclick="openReserva()">+ Nueva reserva</button>
     </div>
     <div class="table-wrap">
-      <table class="data-table" id="tabla-reservas">
+      <table class="data-table" id="tabla-reservas" data-paginar="reservas">
         <thead id="thead-reservas"></thead>
         <tbody id="tbody-reservas"></tbody>
       </table>
@@ -431,7 +446,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
     </div>
     <div class="upload-hint" style="margin-bottom:10px">Lista única de pasajeros — se pueden asociar a una o más reservas. Para editar uno, hacé clic en su fila.</div>
     <div class="table-wrap">
-      <table class="data-table" id="tabla-pasajeros">
+      <table class="data-table" id="tabla-pasajeros" data-paginar="pasajeros">
         <thead id="thead-pasajeros"></thead>
         <tbody id="tbody-pasajeros"></tbody>
       </table>
@@ -445,7 +460,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
     </div>
     <div class="upload-hint" style="margin-bottom:10px">Se arma solo a partir del campo "Cliente" de cada reserva. Hacé clic en una fila para ver todas sus reservas y sus documentos.</div>
     <div class="table-wrap">
-      <table class="data-table" id="tabla-clientes">
+      <table class="data-table" id="tabla-clientes" data-paginar="clientes">
         <thead id="thead-clientes"></thead>
         <tbody id="tbody-clientes"></tbody>
       </table>
@@ -557,7 +572,7 @@ details.mas-datos>summary span{font-weight:400;color:rgba(43,43,43,.5);margin-le
   <div class="panel-pleg" id="reserva-pleg"><span>Tarjetas de la reserva:</span><a onclick="plegarTodoReserva(true)">Plegar todo</a> · <a onclick="plegarTodoReserva(false)">Desplegar todo</a></div>
   <div class="panel-body" id="reserva-panel-body"></div>
   <div class="panel-footer">
-    <button class="save-btn" id="reserva-save-btn" onclick="saveReserva()">Guardar</button>
+    <button class="save-btn" id="reserva-save-btn" onclick="Promise.resolve(saveReserva()).then(() => window.UI && UI.toast('Reserva guardada ✓', { tipo:'ok' }))">Guardar</button>
     <button class="delete-btn" id="reserva-delete-btn" onclick="deleteReserva()" style="display:none">Eliminar reserva</button>
     <div class="panel-save-msg" id="panel-save-msg"></div>
   </div>
@@ -714,6 +729,7 @@ function openReservaFromQueryParam(){
   if (openedFromQueryParam) return;
   const params = new URLSearchParams(location.search);
   const id = params.get('reserva');
+  if (!id && location.hash === '#nueva-reserva'){ openedFromQueryParam = true; history.replaceState(null, '', location.pathname); switchTab('reservas'); openReserva(); return; }
   if (!id) { openedFromQueryParam = true; return; }
   const existe = STATE.reservas.some(r => r.id === id);
   if (!existe) return; // puede llegar antes de que sincronice; se reintenta en el próximo render
@@ -1294,7 +1310,7 @@ function buildReservasThead(){
     return `<th><input class="col-filter" type="text" placeholder="Filtrar…" value="${escHtml(current)}" onclick="event.stopPropagation()" oninput="setReservasFilter('${c.key}',this.value)"></th>`;
   }).join('');
   const admin = CURRENT_USER.rol === 'admin';
-  return `<tr>${headCells}${admin ? '<th>Compartir</th>' : ''}</tr><tr class="filter-row">${filterCells}${admin ? '<th></th>' : ''}</tr>`;
+  return `<tr>${headCells}${admin ? '<th>Compartir</th>' : ''}</tr><tr class="filter-row" data-chips="reservas" data-chips-antes="table">${filterCells}${admin ? '<th></th>' : ''}</tr>`;
 }
 function initReservasThead(){
   document.getElementById('thead-reservas').innerHTML = buildReservasThead();
@@ -1407,7 +1423,7 @@ function buildPasajerosThead(){
     }
     return `<th><input class="col-filter" type="text" placeholder="Filtrar…" value="${escHtml(current)}" onclick="event.stopPropagation()" oninput="setPasajerosFilter('${c.key}',this.value)"></th>`;
   }).join('');
-  return `<tr>${headCells}</tr><tr class="filter-row">${filterCells}</tr>`;
+  return `<tr>${headCells}</tr><tr class="filter-row" data-chips="pasajeros" data-chips-antes="table">${filterCells}</tr>`;
 }
 function initPasajerosThead(){
   document.getElementById('thead-pasajeros').innerHTML = buildPasajerosThead();
@@ -1510,7 +1526,7 @@ function buildClientesThead(){
     return `<th class="sortable-th${active?' active':''}" onclick="setClientesSort('${c.key}')">${c.label}${arrow}</th>`;
   }).join('');
   const filterCells = CLIENTES_COLS.map(c => `<th><input class="col-filter" type="text" placeholder="Filtrar…" value="${escHtml(clientesFilters[c.key]||'')}" onclick="event.stopPropagation()" oninput="setClientesFilter('${c.key}',this.value)"></th>`).join('');
-  return `<tr>${headCells}</tr><tr class="filter-row">${filterCells}</tr>`;
+  return `<tr>${headCells}</tr><tr class="filter-row" data-chips="clientes" data-chips-antes="table">${filterCells}</tr>`;
 }
 function initClientesThead(){
   const el = document.getElementById('thead-clientes');
@@ -2251,9 +2267,11 @@ function saveForm(){
 function deleteForm(){
   const { kind, id } = formCtx;
   if (!id) return;
-  if (!confirm('¿Eliminar este registro? No se puede deshacer.')) return;
+  const item = STATE[kind].find(x => x.id === id), copia = item ? JSON.parse(JSON.stringify(item)) : null;
+  if (copia) delete copia.id;
   REFS[kind].child(id).remove();
   closeForm();
+  if (window.UI) UI.toast(`${KIND_LABEL[kind] || 'Registro'} eliminado`, copia ? { deshacer: () => REFS[kind].child(id).set(copia).catch(handleWriteError) } : {});
 }
 
 // ── CALENDARIO BSP (pago semanal a la agencia mayorista, aéreo) ─────────────
@@ -2593,7 +2611,7 @@ initReservaPanelAutosave();
 function pagoRowHtml(p, monedaReserva){
   const pMoneda = p.moneda || monedaReserva || 'ARS';
   return `<div class="item-card pago-row" data-row-id="${p.id}">
-    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Pago</span><button type="button" class="item-delete-btn" onclick="this.closest('.pago-row').remove();recalcDerived();saveReserva()">✕</button></div>
+    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Pago</span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.pago-row')">✕</button></div>
     <div class="item-fields cols3">
       <div class="item-field item-field-date"><span class="item-field-label">Fecha</span><input type="date" class="pago-fecha" value="${p.fecha||''}"></div>
       <div class="item-field"><span class="item-field-label">Monto</span><input type="number" step="0.01" class="pago-monto" value="${p.monto??''}" oninput="recalcDerived()"></div>
@@ -2613,7 +2631,7 @@ function pagoRowHtml(p, monedaReserva){
 function facturaRowHtml(f, monedaReserva){
   const fMoneda = f.moneda || monedaReserva || 'ARS';
   return `<div class="item-card factura-row" data-row-id="${f.id}">
-    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Factura</span><button type="button" class="item-delete-btn" onclick="this.closest('.factura-row').remove();saveReserva()">✕</button></div>
+    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Factura</span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.factura-row')">✕</button></div>
     <div class="item-fields cols3">
       <div class="item-field item-field-date"><span class="item-field-label">Fecha</span><input type="date" class="factura-fecha" value="${f.fecha||''}"></div>
       <div class="item-field"><span class="item-field-label">Monto</span><input type="number" step="0.01" class="factura-monto" value="${f.monto??''}"></div>
@@ -2635,7 +2653,7 @@ function costoRowHtml(c, monedaReserva){
   const showFechaEmision = c.tipo==='Aéreo' && medio==='bsp';
   const showVencimientoTarjeta = medio==='tarjeta';
   return `<div class="item-card costo-row" data-row-id="${c.id}" data-pagado="${c.pagado?'true':'false'}">
-    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="pleg-t" onclick="togglePlegar(this)" title="Plegar / desplegar">▾</span><span class="item-card-label pleg-t" onclick="togglePlegar(this)">Costo</span><span class="item-card-sum" onclick="togglePlegar(this)"></span><button type="button" class="item-delete-btn" onclick="this.closest('.costo-row').remove();recalcDerived();saveReserva()">✕</button></div>
+    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="pleg-t" onclick="togglePlegar(this)" title="Plegar / desplegar">▾</span><span class="item-card-label pleg-t" onclick="togglePlegar(this)">Costo</span><span class="item-card-sum" onclick="togglePlegar(this)"></span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.costo-row')">✕</button></div>
     <div class="linea-1">
       <div class="item-field"><span class="item-field-label">Tipo</span><select class="costo-tipo" onchange="onCostoRowChange(this)">${selOpts(SERVICIO_TIPOS,SERVICIO_TIPOS,c.tipo||'Otro')}</select></div>
       <div class="item-field"><span class="item-field-label">Concepto</span><input class="costo-concepto" value="${escHtml(c.concepto)}" placeholder="Ej: Hotel Llao Llao, 3 noches"></div>
@@ -2754,7 +2772,7 @@ function pppSave(row, pref, o){
 function cotizadoRowHtml(c, monedaReserva){
   const cMoneda = c.moneda || monedaReserva || 'ARS';
   return `<div class="item-card cotizado-row" data-row-id="${c.id}">
-    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="pleg-t" onclick="togglePlegar(this)" title="Plegar / desplegar">▾</span><span class="item-card-label pleg-t" onclick="togglePlegar(this)">Ítem cotizado</span><span class="item-card-sum" onclick="togglePlegar(this)"></span><button type="button" class="item-delete-btn" onclick="this.closest('.cotizado-row').remove();recalcDerived();saveReserva()">✕</button></div>
+    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="pleg-t" onclick="togglePlegar(this)" title="Plegar / desplegar">▾</span><span class="item-card-label pleg-t" onclick="togglePlegar(this)">Ítem cotizado</span><span class="item-card-sum" onclick="togglePlegar(this)"></span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.cotizado-row')">✕</button></div>
     <div class="linea-1">
       <div class="item-field"><span class="item-field-label">Tipo</span><select class="cotizado-tipo" onchange="pppUpdate(this)">${selOpts(SERVICIO_TIPOS,SERVICIO_TIPOS,c.tipo||'Otro')}</select></div>
       <div class="item-field"><span class="item-field-label">Concepto</span><input class="cotizado-concepto" value="${escHtml(c.concepto)}" placeholder="Ej: Hotel Llao Llao, 3 noches"></div>
@@ -2806,7 +2824,7 @@ function crearPasajeroDesdeReserva(){
 function repartoRowHtml(r, monedaReserva){
   const rMoneda = r.moneda || monedaReserva || 'ARS';
   return `<div class="item-card reparto-row" data-row-id="${r.id}">
-    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Ejecutivo</span><button type="button" class="item-delete-btn" onclick="this.closest('.reparto-row').remove();recalcReparto();saveReserva()">✕</button></div>
+    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Ejecutivo</span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.reparto-row')">✕</button></div>
     <div class="item-fields cols3">
       <div class="item-field"><span class="item-field-label">Nombre</span><input class="reparto-ejec" list="dl-ejecutivos" value="${escHtml(r.ejecutivo)}" placeholder="Nombre"></div>
       <div class="item-field"><span class="item-field-label">Porcentaje</span><input type="number" step="0.1" class="reparto-pct" value="${r.porcentaje??''}" oninput="recalcReparto()"></div>
@@ -3361,6 +3379,7 @@ function renderReservaPanel(){
       <button type="button" class="add-item-btn" onclick="addComprobante()">+ Agregar comprobante (link)</button>
       <div class="upload-hint">Subí el archivo a Drive u otro servicio y pegá acá el link para compartir.</div>
     </div>
+    ${reservaCtx.id ? historialHtml(STATE.reservas.find(r => r.id === reservaCtx.id)) : ''}
   
     </div>
     </div>
@@ -3370,11 +3389,46 @@ function renderReservaPanel(){
   renderLastEdit();
   refreshPagoQuien();
 }
+// ── HISTORIAL de la reserva: una entrada por cambio importante (estado, dueño, fechas, pagos), con fecha y quién ──
+// Quitar una línea de la reserva (pago, costo, ítem cotizado…) con aviso y "Deshacer"
+const FILA_NOMBRE = { 'pago-row':'Pago', 'costo-row':'Costo', 'cotizado-row':'Ítem cotizado', 'factura-row':'Factura', 'comprobante-row':'Comprobante', 'reparto-row':'Ejecutivo del reparto' };
+function quitarFila(btn, sel){
+  const fila = btn.closest(sel); if (!fila) return;
+  const padre = fila.parentNode, sig = fila.nextSibling, nombre = FILA_NOMBRE[sel.slice(1)] || 'Línea';
+  fila.remove(); recalcDerived(); saveReserva();
+  if (window.UI) UI.toast(`${nombre} eliminado`, { deshacer: () => { if (!document.body.contains(padre)) return; padre.insertBefore(fila, sig && sig.parentNode === padre ? sig : null); recalcDerived(); saveReserva(); } });
+}
+function historialConCambios(id, val){
+  const prev = id ? (STATE.reservas.find(r => r.id === id) || {}) : null;
+  const previo = arrHist(prev && prev.historial).filter(h => h && h.txt).slice(-60), cambios = [];
+  const mon = (m, mo) => fmtMoney(Number(m) || 0, mo || val.moneda);
+  if (!prev) cambios.push(val.cotizacionCodigo ? `Creada desde la cotización ${val.cotizacionCodigo}` : 'Reserva creada');
+  else {
+    if ((prev.estado || '') !== (val.estado || '')) cambios.push(`Estado: ${ESTADO_LBL[val.estado] || val.estado || '—'}`);
+    if ((prev.creadoPor || '') !== (val.creadoPor || '')) cambios.push(`Dueño: ${val.creadoPor ? nombreUsuario(val.creadoPor) : 'personal (sin dueño)'}`);
+    if ((prev.fechaInicio || '') !== (val.fechaInicio || '') || (prev.fechaFin || '') !== (val.fechaFin || '')) cambios.push(`Fechas del viaje: ${val.fechaInicio ? fmtDate(val.fechaInicio) : '—'} al ${val.fechaFin ? fmtDate(val.fechaFin) : '—'}`);
+    const pa = prev.pagos || {}, pn = val.pagos || {};
+    Object.keys(pn).forEach(k => { if (!pa[k] && Number(pn[k].monto)) cambios.push(`Pago registrado · ${mon(pn[k].monto, pn[k].moneda)}${pn[k].medio ? ' · ' + (MEDIO_LBL[pn[k].medio] || pn[k].medio) : ''}`); });
+    Object.keys(pa).forEach(k => { if (!pn[k] && Number((pa[k] || {}).monto)) cambios.push(`Pago eliminado · ${mon(pa[k].monto, pa[k].moneda)}`); });
+  }
+  const ahora = Date.now();
+  return previo.concat(cambios.map(txt => ({ fecha: ahora, usuario: CURRENT_USER.email, txt }))).slice(-60);
+}
+const arrHist = h => Array.isArray(h) ? h : Object.values(h || {});
+const ESTADO_LBL = { cotizado:'Cotizado', aceptado:'Aceptado', pagado:'Pagado', cancelado:'Cancelado', perdida:'Pérdida' };
+const MEDIO_LBL = { efectivo:'Efectivo', transferencia:'Transferencia', tarjeta:'Tarjeta', mercadopago:'Mercado Pago' };
+function nombreUsuario(email){ const u = Object.values(USUARIOS || {}).find(x => x && String(x.email || '').toLowerCase() === String(email || '').toLowerCase()); return (u && u.nombre) || (String(email || '').toLowerCase() === String(CURRENT_USER.email || '').toLowerCase() ? CURRENT_USER.nombre : '') || String(email || '').split('@')[0] || '—'; }
+function historialHtml(r){
+  const hs = arrHist(r && r.historial).filter(h => h && h.txt).sort((a, b) => (b.fecha || 0) - (a.fecha || 0));
+  if (r && r.creadoEn && !hs.some(h => /creada/i.test(h.txt))) hs.push({ fecha: r.creadoEn, txt: 'Reserva creada', usuario: r.creadoPor || '' });
+  if (!hs.length) return '<details class="psec hist"><summary>Historial <span>sin cambios registrados todavía</span></summary><div class="upload-hint" style="margin-top:8px">Desde ahora se registran los cambios de estado, dueño, fechas y pagos.</div></details>';
+  return `<details class="psec hist"><summary>Historial <span>${hs.length} cambio${hs.length === 1 ? '' : 's'}</span></summary><div class="hist-tl">${hs.map(h => `<div class="hist-i"><small>${h.fecha ? new Date(h.fecha).toLocaleDateString('es-AR') : ''}${h.usuario ? ' · ' + escHtml(nombreUsuario(h.usuario)) : ''}</small>${escHtml(h.txt)}</div>`).join('')}</div></details>`;
+}
 function reservaMargenLocal(d){ return objToArr(d.cotizado).reduce((s,c) => s + (Number(c.monto)||0), 0) - objToArr(d.costos).reduce((s,c) => s + (Number(c.monto)||0), 0); }
 
 function comprobanteRowHtml(c){
   return `<div class="item-card comprobante-row" data-row-id="${c.id}">
-    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Comprobante</span><button type="button" class="item-delete-btn" onclick="this.closest('.comprobante-row').remove();saveReserva()">✕</button></div>
+    <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="item-card-label">Comprobante</span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.comprobante-row')">✕</button></div>
     <div class="item-fields">
       <div class="item-field"><span class="item-field-label">Nombre</span><input class="comprobante-nombre" value="${escHtml(c.nombre)}" placeholder="Ej: Factura Tucano #123"></div>
       <div class="item-field"><span class="item-field-label">Link</span><input class="comprobante-url" type="url" value="${escHtml(c.url)}" placeholder="https://drive.google.com/…"></div>
@@ -3421,8 +3475,6 @@ async function saveReserva(){
     // Dueño de la reserva (cuenta que la gestiona desde "Mis reservas"): solo un admin lo puede transferir
     ...(document.getElementById('r-duenio') ? { creadoPor: gv('r-duenio') || null } : {}),
     updatedAt: Date.now(), updatedBy: CURRENT_USER.email,
-    historial: [...(Array.isArray(reservaCtx.data && reservaCtx.data.historial) ? reservaCtx.data.historial : []),
-      { fecha: Date.now(), usuario: CURRENT_USER.email }].slice(-20),
   };
   // (el orden de las filas se completa más abajo, después de armar cada lista)
   // Filas nuevas (todavía sin key de Firebase): se les asigna una key ahora, pero
@@ -3529,6 +3581,7 @@ async function saveReserva(){
 
   const saveBtn = document.getElementById('reserva-save-btn');
   const necesitaCodigo = !id && !val.codigo;
+  val.historial = historialConCambios(id, val);
   const ref = id ? REFS.reservas.child(id) : REFS.reservas.push();
   ctx.guardando = true;
   saveBtn.disabled = true;
