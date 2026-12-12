@@ -602,11 +602,11 @@ input[type=date].fi::-webkit-date-and-time-value{text-align:left;min-height:1.2e
     </div>
     <div class="seg-tabs" id="seg-tabs"></div>
     <div class="cot-kpis" id="cot-kpis"></div>
-    <div class="cot-filtros"><div class="seg-tabs est-tabs" id="est-tabs"></div><div class="no-solo-cot" data-chips="cot"><select id="f-creador" data-label="Creada por" onchange="setCreador(this.value)"></select></div>
+    <div class="cot-filtros"><div class="seg-tabs est-tabs" id="est-tabs"></div><div class="no-solo-cot" data-chips="cot" data-chips-tabla="#tabla-cot"><select id="f-creador" data-label="Creada por" onchange="setCreador(this.value)"></select></div>
       <div class="vista-sw"><button id="vw-lista" onclick="setVista('lista')">Lista</button><button id="vw-tablero" onclick="setVista('tablero')">Tablero</button></div></div>
     <div id="cards-cot" class="cards-cot"></div>
     <div id="tablero-cot" class="tablero-cot"></div>
-    <div class="table-scroll"><table class="data-table">
+    <div class="table-scroll"><table class="data-table" id="tabla-cot">
       <thead><tr><th>Código</th><th>Cliente</th><th>Propuesta</th><th>Fechas</th><th>Pax</th><th>Total</th><th>Estado</th><th>Seguimiento</th><th>Actualizada</th><th class="no-solo-cot">Creada por</th><th></th></tr></thead>
       <tbody id="tbody-cot"></tbody>
     </table></div>
