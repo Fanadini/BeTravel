@@ -111,7 +111,7 @@
   }
   function filaTitulos(t){ if (!t || !t.tHead) return null; var rs = [].filter.call(t.tHead.rows, function(r){ return !r.classList.contains('filter-row'); }); return rs[rs.length - 1] || null; }
   function filasDatos(t){ var tb = t.tBodies[0]; return tb ? [].filter.call(tb.rows, function(r){ return !r.querySelector('td[colspan]') || r.cells.length > 1; }) : []; }
-  function celdaTxt(r, i){ var c = r.cells[i]; return c ? (c.innerText || c.textContent || '').trim() : ''; }
+  function celdaTxt(r, i){ if (i < 0) return (r.innerText || r.textContent || '').trim(); var c = r.cells[i]; return c ? (c.innerText || c.textContent || '').trim() : ''; }
   function tipoCol(t, i){
     var vs = filasDatos(t).map(function(r){ return celdaTxt(r, i); }).filter(Boolean).slice(0, 60); if (!vs.length) return 'txt';
     var f = vs.filter(aFec).length, n = vs.filter(function(v){ return aNum(v) !== null; }).length;
@@ -173,13 +173,16 @@
     p.querySelector('.ui-cbtn').onclick = ap;
   }
 
-  function buscadorPop(p){
-    var its = [].slice.call(p.querySelectorAll('button.it')); if (its.length < 2) return;
+  function buscadorPop(p, alBuscar){
+    var its = [].slice.call(p.querySelectorAll('button.it')); if (its.length < 2 && !alBuscar) return;
     var w = document.createElement('div'); w.className = 'tx'; w.innerHTML = '<input type="text" class="ui-pbus" placeholder="Buscar…">';
     var tt = p.querySelector('.tt'); p.insertBefore(w, tt ? tt.nextSibling : p.firstChild);
     var inp = w.firstChild;
-    inp.oninput = function(){ var q = norm(inp.value); its.forEach(function(b){ b.style.display = !q || norm(b.textContent).indexOf(q) >= 0 ? '' : 'none'; }); };
-    inp.onkeydown = function(e){ if (e.key === 'Enter'){ var b = its.filter(function(x){ return x.style.display !== 'none'; })[0]; if (b) b.click(); } };
+    var libre = null;
+    if (alBuscar){ libre = document.createElement('button'); libre.type = 'button'; libre.className = 'it ui-libre'; libre.style.display = 'none'; w.parentNode.insertBefore(libre, w.nextSibling); libre.onclick = function(e){ e.stopPropagation(); alBuscar(inp.value.trim()); }; }
+    inp.oninput = function(){ var q = norm(inp.value); its.forEach(function(b){ b.style.display = !q || norm(b.textContent).indexOf(q) >= 0 ? '' : 'none'; });
+      if (libre){ libre.style.display = q ? '' : 'none'; libre.textContent = 'Buscar «' + inp.value.trim() + '» en toda la tabla'; } };
+    inp.onkeydown = function(e){ if (e.key === 'Enter'){ var b = its.filter(function(x){ return x.style.display !== 'none'; })[0]; if (b) b.click(); else if (libre && inp.value.trim()) libre.click(); } };
     setTimeout(function(){ inp.focus(); }, 0);
   }
   function abrirEditor(barra, c, ancla){
@@ -205,7 +208,8 @@
     p.innerHTML = '<div class="tt">Filtrar por</div>' + lib.map(function(c){ return '<button type="button" class="it" data-k="' + ctrls.indexOf(c) + '">' + esc(etiqueta(c)) + '</button>'; }).join('')
       + cols.map(function(c, j){ return '<button type="button" class="it" data-c="' + j + '">' + esc(c.nombre) + '</button>'; }).join('')
       + (lib.length || cols.length ? '' : '<div class="tt" style="text-transform:none;letter-spacing:0">Ya están todos los filtros en uso.</div>');
-    barra.appendChild(p); POP = p; buscadorPop(p);
+    barra.appendChild(p); POP = p;
+    buscadorPop(p, t ? function(q){ if (!q) return; cerrarPop(); setColF(clave, (COLF[clave] || []).concat([{ i: -1, op: 'c', v: q, v2: '', tipo: 'txt', nombre: 'Texto' }])); } : null);
     p.onclick = function(e){ e.stopPropagation(); var b = e.target.closest('button.it'); if (!b) return; if (b.dataset.c != null) abrirEditorCol(barra, clave, t, cols[+b.dataset.c], ancla); else abrirEditor(barra, ctrls[+b.dataset.k], ancla); };
   }
   function chips(cont){
