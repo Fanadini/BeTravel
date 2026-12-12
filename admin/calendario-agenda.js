@@ -95,18 +95,20 @@
     const total = (finD - meses[0]) / 864e5 + 1, pos = d => Math.max(0, Math.min(total, (fecha(d) - fecha(ini)) / 864e5));
     const g = nodo('div', 'agenda-gantt');
     const cab = nodo('div', 'agenda-gantt-meses');
-    meses.forEach(d => cab.append(nodo('span', '', capitalizar(mesCorto.format(d).replace('.', '')) + (d.getMonth() === 0 ? ' ' + String(d.getFullYear()).slice(2) : ''))));
+    meses.forEach(d => cab.append(nodo('span', '', capitalizar(mesCorto.format(d).replace('.', '')))));
     g.append(cab);
     const vs = opciones.viajes.filter(v => v.desde && v.desde <= fin && (v.hasta || v.desde) >= ini).sort((a, b) => a.desde.localeCompare(b.desde));
     if (!vs.length) g.append(nodo('p', 'agenda-vacia', 'No hay viajes confirmados en estos meses.'));
     vs.forEach(v => {
       const fila = nodo('div', 'agenda-gantt-fila');
+      const f = x => +x.slice(8) + '/' + String(+x.slice(5, 7));
       const et = nodo('a', 'agenda-gantt-nombre', v.t); if (v.href) et.href = v.href;
+      et.append(nodo('small', '', f(v.desde) + ((v.hasta && v.hasta !== v.desde) ? ' al ' + f(v.hasta) : '')));
       const pista = nodo('div', 'agenda-gantt-pista');
-      const a = pos(v.desde), b = pos(v.hasta || v.desde) + 1, f = (x, y2) => x.slice(8) + '/' + String(+x.slice(5, 7));
-      const bar = nodo('button', 'agenda-gantt-barra', f(v.desde) + ((v.hasta && v.hasta !== v.desde) ? '–' + f(v.hasta) : ''));
+      const a = pos(v.desde), b = pos(v.hasta || v.desde) + 1;
+      const bar = nodo('button', 'agenda-gantt-barra', '');
       bar.type = 'button'; bar.title = v.t + ' · ver en el mes';
-      bar.style.left = (a / total * 100) + '%'; bar.style.width = Math.max(2.5, (b - a) / total * 100) + '%';
+      bar.style.left = (a / total * 100) + '%'; bar.style.width = Math.max(4, (b - a) / total * 100) + '%';
       bar.onclick = () => irA(v.desde);
       pista.append(bar); fila.append(et, pista); g.append(fila);
     });
