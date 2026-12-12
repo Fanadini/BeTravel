@@ -134,7 +134,7 @@
       return true;
     }
     var t = norm(txt), v = norm(f.v);
-    switch (f.op){ case 'c': return t.indexOf(v) >= 0; case 'nc': return t.indexOf(v) < 0; case 'eq': return t === v; case 'ne': return t !== v; case 'sw': return t.indexOf(v) === 0; case 'ew': return t.slice(-v.length) === v; }
+    switch (f.op){ case 'c': return t.indexOf(v) >= 0; case 'nc': return t.indexOf(v) < 0; case 'eq': return t === v || t.split(' · ').indexOf(v) >= 0; case 'ne': return !(t === v || t.split(' · ').indexOf(v) >= 0); case 'sw': return t.indexOf(v) === 0; case 'ew': return t.slice(-v.length) === v; }
     return true;
   }
   function filtrarTabla(t, clave){
@@ -218,12 +218,14 @@
     var clave = cont.getAttribute('data-chips') || 'f';
     var ctrls = [].slice.call(cont.querySelectorAll('select, input[type=text], input[type=search], input:not([type])')).filter(function(c){ return c.dataset.chip !== 'fijo' && c.dataset.chip !== 'no'; });
     var fijos = [].slice.call(cont.querySelectorAll('[data-chip=fijo]'));
+    if (fijos.length) cont.__fijos = fijos; else fijos = cont.__fijos || [];
     var antes = cont.getAttribute('data-chips-antes'), ancla = (antes && cont.closest(antes)) || cont;
     var t = tablaDe(cont), cols = t ? columnas(t) : [];
     // Columnas que ya tienen un desplegable propio se filtran con él; las demás, con criterios
     var colSel = {}; ctrls.forEach(function(c){ var th = c.closest('th'); if (th && th.parentNode.classList.contains('filter-row')) colSel[th.cellIndex] = c; });
     ctrls = ctrls.filter(function(c){ var th = c.closest('th'); return !(c.tagName !== 'SELECT' && th && th.parentNode.classList.contains('filter-row') && !activo(c)); });
-    cols = cols.filter(function(c){ return !(colSel[c.i] && colSel[c.i].tagName === 'SELECT'); });
+    var conPickHab = !!cont.querySelector('.hab-filtro') || fijos.some(function(f){ return f.classList && f.classList.contains('hab-filtro'); });
+    cols = cols.filter(function(c){ return !(colSel[c.i] && colSel[c.i].tagName === 'SELECT') && !(conPickHab && /^hab\.?$/i.test(c.nombre)); });
     var id = 'ui-chips-' + clave, barra = document.getElementById(id);
     if (!barra || barra.nextElementSibling !== ancla){ if (barra) barra.parentNode.removeChild(barra); barra = document.createElement('div'); barra.className = 'ui-chips'; barra.id = id; ancla.parentNode.insertBefore(barra, ancla); }
     // Los controles fijos (buscador) se muestran en la barra; se mueven una sola vez por render de la página
