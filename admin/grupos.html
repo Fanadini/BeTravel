@@ -1361,12 +1361,12 @@ function tablaResp(g){
   const total = Object.keys(resps).length;
   let html = `<div class="hint" style="margin:6px 2px">${FILTRO.sel ? `<strong>${esc(SEL_LABEL)}</strong> · ` : ''}Mostrando ${filas.length} de ${total}${conCobros ? ' · ' + (() => { const t = filas.reduce((a, [rid]) => ({ ap: a.ap + cob[rid].total, pg: a.pg + cob[rid].pagado }), { ap:0, pg:0 }), m = (g.meta.precios || {}).moneda || 'USD'; return `A cobrar <strong>${moneyG(t.ap, m)}</strong>` + (conSaldo ? ` · Cobrado <strong>${moneyG(t.pg, m)}</strong> · Saldo <strong>${moneyG(t.ap - t.pg, m)}</strong>` : ''); })() : ''}</div>`;
   if (!filas.length) return html + '<div class="vacio">Ninguna respuesta coincide con los filtros.</div>';
-  html += '<div class="lista"><table data-paginar="resp"><thead><tr><th>Seleccionar</th><th>Pasajero</th><th>Tipo</th><th>Pasaporte</th><th>Vence</th><th>Habitación pedida</th><th>Comparte con</th><th>Vínculo</th><th>Hab.</th>' + (conMedio ? '<th>Medio de pago</th>' : '') + (conPagos ? '<th>Pagos</th>' : '') + (conCobros ? '<th>A pagar</th>' + (conSaldo ? '<th>Saldo</th>' : '') : '') + '</tr></thead><tbody>';
+  html += '<div class="lista"><table data-paginar="resp"><thead><tr><th>Pasajero</th><th>Tipo</th><th>Pasaporte</th><th>Vence</th><th>Habitación pedida</th><th>Comparte con</th><th>Vínculo</th><th>Hab.</th>' + (conMedio ? '<th>Medio de pago</th>' : '') + (conPagos ? '<th>Pagos</th>' : '') + (conCobros ? '<th>A pagar</th>' + (conSaldo ? '<th>Saldo</th>' : '') : '') + '</tr></thead><tbody>';
   filas.forEach(([rid, r]) => {
     const r0 = rid;
     const v = estadoVinculo(rid, r, resps), a = asg[rid], inf = resolverInfo(rid, r, resps), comp = inf.id ? resps[inf.id] : null;
     const interpretado = comp && norm(r.compartiCon) !== norm(nombreDe(comp)) && norm(r.compartiCon) !== norm(`${comp.apellido} ${comp.nombre}`) ? `<div class="sub">→ ${esc(comp.apellido)}, ${esc(comp.nombre)}</div>` : '';
-    html += `<tr class="fila" onclick="verRespuesta('${esc(rid)}')"><td onclick="event.stopPropagation()"><input type="checkbox" data-regreso-rid="${esc(rid)}" aria-label="Seleccionar a ${esc(nombreDe(r))}"></td><td><button type="button" class="btn outline small" onclick="event.stopPropagation();verRespuesta('${esc(rid)}')">${esc(r.apellido)}, ${esc(r.nombre)}</button>${regresoDiferido(g, rid) ? ' <span class="pill">Regreso diferido</span>' : ''}</td><td>${pillTipo(g, rid, r, ref)}</td><td>${esc(r.pasaporte)}</td>`
+    html += `<tr class="fila" onclick="verRespuesta('${esc(rid)}')"><td><button type="button" class="btn outline small" onclick="event.stopPropagation();verRespuesta('${esc(rid)}')">${esc(r.apellido)}, ${esc(r.nombre)}</button>${regresoDiferido(g, rid) ? ' <span class="pill">Regreso diferido</span>' : ''}</td><td>${pillTipo(g, rid, r, ref)}</td><td>${esc(r.pasaporte)}</td>`
       + `<td>${fmtFecha(r.vencimiento)}${venceProximo(r, g.meta) ? ' <span class="pill bad" title="Vence antes de los 6 meses posteriores al viaje">&lt; 6 meses</span>' : ''}</td>`
       + `<td>${esc(r.tipoHabitacion)}${r.tipoCama ? ' · ' + esc(r.tipoCama) : ''}</td><td>${esc(r.compartiCon || '—')}${interpretado}</td>`
       + `<td><span class="pill ${v.cls}">${v.txt}</span></td><td>${a ? `<strong>${a.n}</strong> · ${esc(a.h.tipo)}${camaHab(a.h, resps) ? ' · ' + esc(camaHab(a.h, resps)) : ''}${(() => { const o = ocupacion(a.h, Object.keys(a.h.pasajeros || {}).filter(x => resps[x])); return o.faltan ? ` <span class="pill bad" title="La habitación está incompleta">falta ${o.faltan}</span>` : o.sobran ? ' <span class="pill bad" title="La habitación supera su capacidad">sobra</span>' : ''; })()}` : '<span class="pill warn">Sin asignar</span>'}</td>${conMedio ? `<td>${esc(eleccionPago(r, qPago).join(', ') || '—')}${mediosRegistrados(pp, r0).length ? `<div class="sub">Pagó con: ${esc(mediosRegistrados(pp, r0).map(m => MEDIO_LABEL[m] || m).join(', '))}</div>` : ''}</td>` : ''}${conPagos ? `<td>${pp[r0] ? `<span class="pill ok" title="${esc(pp[r0].pagos.length + ' pago(s)')}">Pagó ${esc(totTxt(pp[r0].tot))}</span>` : '<span class="pill warn">Sin pagos</span>'}</td>` : ''}${conCobros ? celdasCobro(cob[rid], conSaldo) : ''}</tr>`;
@@ -1955,16 +1955,6 @@ function guardarFicha(rid){
   }
   if (!Object.keys(upd).length){ editarFicha(rid, false); return; }
   GRUPOS_REF.child(`${GID_ABIERTO}/respuestas/${rid}`).update(upd).then(() => editarFicha(rid, false), handleWriteError);
-}
-async function cambiarRegresoSeleccion(diferido, boton){
-  const ids = [...document.querySelectorAll('#resp-tabla input[data-regreso-rid]:checked')].map(input => input.dataset.regresoRid);
-  if (!ids.length){ showBanner('Seleccioná al menos un pasajero.'); return; }
-  boton.disabled = true;
-  try {
-    await GRUPOS_REF.child(GID_ABIERTO + '/regresosDiferidos').update(Object.fromEntries(ids.map(id => [id, diferido ? true : null])));
-    showBanner('');
-  } catch (err){ handleWriteError(err); }
-  finally { boton.disabled = false; }
 }
 function regresoDiferido(g, rid){ return (g.regresosDiferidos || {})[rid] === true; }
 function guardarRegresoDiferido(rid, input){
