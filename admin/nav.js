@@ -140,6 +140,7 @@
       '<nav class="adm-links" aria-label="Secciones"></nav>' +
       '<div class="adm-right">' +
         (opts.sync ? '<div class="adm-sync"><span class="sync-dot loading" id="sync-dot"></span><span id="sync-label">Conectando…</span></div>' : '') +
+        '<button type="button" class="adm-lupa" onclick="window.UI && UI.abrirBuscador()" title="Buscar (Ctrl+K)" aria-label="Buscar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg><span class="t">Buscar</span><kbd>Ctrl K</kbd></button>' +
         '<span class="adm-user" id="nav-user-name"></span>' +
         '<button type="button" class="adm-out" onclick="logout()">Salir</button>' +
       '</div>';
@@ -193,6 +194,7 @@
   function setUser(u){
     u = u || {};
     estado.rol = u.rol || ''; estado.nombre = u.nombre || ''; estado.grupos = u.grupos === true;   // grupos:true habilita Grupos a un cotizador
+    api.rol = estado.rol; api.grupos = estado.grupos;   // los usa el buscador global (ui.js)
     if (estado.header) pintarAccesos();
   }
 
