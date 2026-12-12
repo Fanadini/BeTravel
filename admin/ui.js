@@ -26,7 +26,7 @@
     '.ui-cbtn{font:500 12px Inter,sans-serif;padding:6px 12px;border:1px solid #d5cec3;border-radius:8px;background:#fff;color:#0F3D3E;cursor:pointer}',
     '.ui-cbtn:hover{border-color:#0F3D3E}',
     '.ui-pop{position:absolute;z-index:10040;background:#fff;border-radius:10px;box-shadow:0 10px 30px rgba(15,61,62,.2);padding:6px;min-width:220px;max-width:320px;max-height:360px;overflow:auto;font:13px Inter,sans-serif}',
-    '.ui-pop select,.ui-pop .tx input{font:13px Inter,sans-serif;padding:7px 8px;border:1px solid #d5cec3;border-radius:6px;background:#fff;min-width:0}.ui-pop .ops{display:flex;flex-direction:column;gap:6px;padding:4px}.ui-pop .ops .tx{display:flex;gap:6px;align-items:center;padding:0}.ui-pop .ops .tx input{flex:1;width:100%}',
+    '.ui-pop .ui-pbus{width:100%;margin:2px 0 4px}.ui-pop select,.ui-pop .tx input{font:13px Inter,sans-serif;padding:7px 8px;border:1px solid #d5cec3;border-radius:6px;background:#fff;min-width:0}.ui-pop .ops{display:flex;flex-direction:column;gap:6px;padding:4px}.ui-pop .ops .tx{display:flex;gap:6px;align-items:center;padding:0}.ui-pop .ops .tx input{flex:1;width:100%}',
     '.ui-pop button.it{display:block;width:100%;text-align:left;font:13px Inter,sans-serif;padding:8px 10px;border:0;background:none;border-radius:6px;cursor:pointer;color:#2B2B2B}',
     '.ui-pop button.it:hover,.ui-pop button.it.on{background:rgba(15,61,62,.07)}.ui-pop button.it.on{font-weight:600;color:#0F3D3E}',
     '.ui-pop .tt{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:rgba(43,43,43,.5);padding:6px 10px 4px}',
@@ -173,6 +173,15 @@
     p.querySelector('.ui-cbtn').onclick = ap;
   }
 
+  function buscadorPop(p){
+    var its = [].slice.call(p.querySelectorAll('button.it')); if (its.length < 2) return;
+    var w = document.createElement('div'); w.className = 'tx'; w.innerHTML = '<input type="text" class="ui-pbus" placeholder="Buscar…">';
+    var tt = p.querySelector('.tt'); p.insertBefore(w, tt ? tt.nextSibling : p.firstChild);
+    var inp = w.firstChild;
+    inp.oninput = function(){ var q = norm(inp.value); its.forEach(function(b){ b.style.display = !q || norm(b.textContent).indexOf(q) >= 0 ? '' : 'none'; }); };
+    inp.onkeydown = function(e){ if (e.key === 'Enter'){ var b = its.filter(function(x){ return x.style.display !== 'none'; })[0]; if (b) b.click(); } };
+    setTimeout(function(){ inp.focus(); }, 0);
+  }
   function abrirEditor(barra, c, ancla){
     cerrarPop();
     var p = document.createElement('div'); p.className = 'ui-pop';
@@ -183,6 +192,7 @@
     else h += '<div class="tx"><input type="text" value="' + esc(c.value) + '" placeholder="Contiene…"><button type="button" class="ui-cbtn">Aplicar</button></div>';
     p.innerHTML = h; barra.appendChild(p); POP = p;
     p.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (c.tagName === 'SELECT') buscadorPop(p);
     if (c.tagName === 'SELECT') p.onclick = function(e){ e.stopPropagation(); var b = e.target.closest('button.it'); if (!b) return; cerrarPop(); poner(c, c.options[+b.dataset.i].value); };
     else { var inp = p.querySelector('input'), ap = function(){ cerrarPop(); poner(c, inp.value.trim()); }; inp.focus(); inp.onkeydown = function(e){ if (e.key === 'Enter') ap(); }; p.querySelector('button').onclick = ap; }
   }
@@ -195,7 +205,7 @@
     p.innerHTML = '<div class="tt">Filtrar por</div>' + lib.map(function(c){ return '<button type="button" class="it" data-k="' + ctrls.indexOf(c) + '">' + esc(etiqueta(c)) + '</button>'; }).join('')
       + cols.map(function(c, j){ return '<button type="button" class="it" data-c="' + j + '">' + esc(c.nombre) + '</button>'; }).join('')
       + (lib.length || cols.length ? '' : '<div class="tt" style="text-transform:none;letter-spacing:0">Ya están todos los filtros en uso.</div>');
-    barra.appendChild(p); POP = p;
+    barra.appendChild(p); POP = p; buscadorPop(p);
     p.onclick = function(e){ e.stopPropagation(); var b = e.target.closest('button.it'); if (!b) return; if (b.dataset.c != null) abrirEditorCol(barra, clave, t, cols[+b.dataset.c], ancla); else abrirEditor(barra, ctrls[+b.dataset.k], ancla); };
   }
   function chips(cont){
