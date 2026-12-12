@@ -205,8 +205,10 @@
     var p = document.createElement('div'); p.className = 'ui-pop';
     var r = ancla.getBoundingClientRect(), rb = barra.getBoundingClientRect();
     p.style.left = Math.max(0, r.left - rb.left) + 'px'; p.style.top = (r.bottom - rb.top + 4) + 'px';
-    p.innerHTML = '<div class="tt">Filtrar por</div>' + lib.map(function(c){ return '<button type="button" class="it" data-k="' + ctrls.indexOf(c) + '">' + esc(etiqueta(c)) + '</button>'; }).join('')
-      + cols.map(function(c, j){ return '<button type="button" class="it" data-c="' + j + '">' + esc(c.nombre) + '</button>'; }).join('')
+    var opc = lib.map(function(c){ return { n: etiqueta(c), h: '<button type="button" class="it" data-k="' + ctrls.indexOf(c) + '">' + esc(etiqueta(c)) + '</button>' }; })
+      .concat(cols.map(function(c, j){ return { n: c.nombre, h: '<button type="button" class="it" data-c="' + j + '">' + esc(c.nombre) + '</button>' }; }))
+      .sort(function(a, b){ return a.n.localeCompare(b.n, 'es', { sensitivity: 'base' }); });
+    p.innerHTML = '<div class="tt">Filtrar por</div>' + opc.map(function(o){ return o.h; }).join('')
       + (lib.length || cols.length ? '' : '<div class="tt" style="text-transform:none;letter-spacing:0">Ya están todos los filtros en uso.</div>');
     barra.appendChild(p); POP = p;
     buscadorPop(p);
