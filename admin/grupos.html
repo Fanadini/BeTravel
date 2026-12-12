@@ -1361,7 +1361,6 @@ function tablaResp(g){
   const total = Object.keys(resps).length;
   let html = `<div class="hint" style="margin:6px 2px">${FILTRO.sel ? `<strong>${esc(SEL_LABEL)}</strong> · ` : ''}Mostrando ${filas.length} de ${total}${conCobros ? ' · ' + (() => { const t = filas.reduce((a, [rid]) => ({ ap: a.ap + cob[rid].total, pg: a.pg + cob[rid].pagado }), { ap:0, pg:0 }), m = (g.meta.precios || {}).moneda || 'USD'; return `A cobrar <strong>${moneyG(t.ap, m)}</strong>` + (conSaldo ? ` · Cobrado <strong>${moneyG(t.pg, m)}</strong> · Saldo <strong>${moneyG(t.ap - t.pg, m)}</strong>` : ''); })() : ''}</div>`;
   if (!filas.length) return html + '<div class="vacio">Ninguna respuesta coincide con los filtros.</div>';
-  html += '<div class="row-btns"><button type="button" class="btn outline small" onclick="cambiarRegresoSeleccion(true,this)">Marcar selección como regreso diferido</button><button type="button" class="btn outline small" onclick="cambiarRegresoSeleccion(false,this)">Pasar selección al grupo general</button></div>';
   html += '<div class="lista"><table data-paginar="resp"><thead><tr><th>Seleccionar</th><th>Pasajero</th><th>Tipo</th><th>Pasaporte</th><th>Vence</th><th>Habitación pedida</th><th>Comparte con</th><th>Vínculo</th><th>Hab.</th>' + (conMedio ? '<th>Medio de pago</th>' : '') + (conPagos ? '<th>Pagos</th>' : '') + (conCobros ? '<th>A pagar</th>' + (conSaldo ? '<th>Saldo</th>' : '') : '') + '</tr></thead><tbody>';
   filas.forEach(([rid, r]) => {
     const r0 = rid;
