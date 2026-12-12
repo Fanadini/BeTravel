@@ -240,6 +240,11 @@ details.hist>summary::before{content:'▸ ';color:var(--teal)}details.hist[open]
 .panel-body::-webkit-scrollbar-thumb{background:var(--beige-d);border-radius:2px}
 .panel-footer{padding:14px 20px;border-top:1px solid var(--beige-d);flex-shrink:0;display:flex;flex-direction:column;gap:8px}
 .psec{margin-bottom:22px}
+.fl-seg{display:inline-flex;border:1px solid #d5cec3;border-radius:8px;overflow:hidden}.fl-seg button{border:0;background:#fff;padding:6px 12px;font:12px Inter,sans-serif;cursor:pointer;color:#2B2B2B}.fl-seg button.on{background:#0F3D3E;color:#fff}
+.fl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}.fl-kpi{background:#fff;border-radius:10px;padding:12px 14px}.fl-kpi .l{font-size:11px;color:rgba(43,43,43,.55)}.fl-kpi .v{font-size:20px;font-weight:600;color:#0F3D3E;margin-top:4px}.fl-kpi .v.neg{color:#b3261e}.fl-kpi .s{font-size:11px;color:rgba(43,43,43,.5);margin-top:2px}
+.fl-alerta{background:#fbeaea;color:#8a1c1c;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px}.fl-aviso{background:#fdf5e6;color:#7a5512;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:10px}
+.fl-t{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border-radius:10px;overflow:hidden}.fl-t th,.fl-t td{padding:9px 12px;text-align:left;border-bottom:1px solid #f0ece5}.fl-t th{font-size:11px;font-weight:600;color:rgba(43,43,43,.55)}.fl-t .num{text-align:right;white-space:nowrap}.fl-t tr.per{cursor:pointer}.fl-t tr.per:hover td{background:#faf8f4}.fl-t tr.pasado td{color:rgba(43,43,43,.6)}.fl-t tr.atr td:first-child{color:#b3261e;font-weight:600}.fl-t .neg{color:#b3261e;font-weight:600}.fl-t .in{color:#1f6b45}.fl-t tr.det td{background:#fbfaf7;font-size:12px;padding:6px 12px}.fl-t tr.det td:first-child{padding-left:28px}.fl-prev{font-size:10px;color:rgba(43,43,43,.5);border:1px solid #e1dbd1;border-radius:4px;padding:0 4px;margin-left:4px}.fl-t a{color:#0F3D3E}
+.cobro-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}.cobro-row input{min-width:0}
 .pax-pick{border:1.5px solid var(--beige-d);border-radius:8px;background:var(--white);padding:0}
 .pax-pick summary{cursor:pointer;padding:8px 10px;font-size:12px;color:var(--dark);list-style:none}
 .pax-pick summary::-webkit-details-marker{display:none}
@@ -380,6 +385,7 @@ details.hist>summary::before{content:'▸ ';color:var(--teal)}details.hist[open]
   <!-- Caja: oculta por pedido de Facu (más ruido que datos útiles por ahora). Código intacto en el archivo, solo se saca del menú. -->
   <button class="tab-btn" data-tab="caja" onclick="switchTab('caja')" style="display:none">Caja</button>
   <button class="tab-btn" data-tab="calendario" onclick="switchTab('calendario')">Calendario</button>
+  <button class="tab-btn" data-tab="flujo" onclick="switchTab('flujo')">Flujo de caja</button>
   <button class="tab-btn" id="tab-facturas" data-tab="facturas" onclick="switchTab('facturas')">Facturas de proveedores</button>
   <button class="tab-btn" data-tab="recordatorios" onclick="switchTab('recordatorios')">Recordatorios</button>
 </div>
@@ -523,6 +529,18 @@ details.hist>summary::before{content:'▸ ';color:var(--teal)}details.hist[open]
     <div class="section-head" id="rcb-head"><h2>Recibos</h2><button class="new-btn" onclick="nuevoRecibo()">+ Nuevo recibo</button></div>
     <div id="rcb-lista"></div>
     <div id="rcb-editor" style="display:none"></div>
+  </div>
+
+  <!-- FLUJO DE CAJA -->
+  <div id="view-flujo" style="display:none">
+    <div class="section-head">
+      <h2>Flujo de caja <span style="font-weight:400;color:rgba(43,43,43,.5);font-size:14px">· en dólares · solo movimientos de reservas</span></h2>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <div class="fl-seg" id="fl-vista"><button type="button" data-v="sem" onclick="setFlujoVista('sem')">Semanas</button><button type="button" data-v="mes" onclick="setFlujoVista('mes')">Meses</button></div>
+        <label style="font-size:12px">T.C. de referencia <input type="number" id="fl-tc" step="0.01" placeholder="Ej: 1200" style="width:90px" oninput="setFlujoTC(this.value)"></label>
+      </div>
+    </div>
+    <div id="flujo-body"></div>
   </div>
 
   <!-- RECORDATORIOS -->
@@ -989,18 +1007,162 @@ function initStatCardDrag(){
 // ── TABS ───────────────────────────────────────────────────────────────────
 function switchTab(tab){
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('on', b.dataset.tab===tab));
-  ['resumen','reservas','pasajeros','recibos','clientes','cartera','caja','calendario','facturas','recordatorios'].forEach(t => {
+  ['resumen','reservas','pasajeros','recibos','clientes','cartera','caja','calendario','flujo','facturas','recordatorios'].forEach(t => {
     document.getElementById('view-'+t).style.display = (t===tab ? '' : 'none');
   });
   if (tab==='calendario') renderCalendario();
   if (tab==='cartera') renderCartera();
   if (tab==='caja') renderCaja();
+  if (tab==='flujo') renderFlujo();
   if (tab==='recibos' && window.renderRecibos) renderRecibos();
+}
+
+// ── FLUJO DE CAJA (USD, solo movimientos de reservas) ─────────────────
+let FLUJO_VISTA = (()=>{ try { return localStorage.getItem('bt_flujo_vista') || 'sem'; } catch(e){ return 'sem'; } })();
+let FLUJO_TC = (()=>{ try { return parseFloat(localStorage.getItem('bt_flujo_tc')) || 0; } catch(e){ return 0; } })();
+const FLUJO_ABIERTOS = new Set();
+function setFlujoVista(v){ FLUJO_VISTA = v; try { localStorage.setItem('bt_flujo_vista', v); } catch(e){} FLUJO_ABIERTOS.clear(); renderFlujo(); }
+function setFlujoTC(v){ FLUJO_TC = parseFloat(v) || 0; try { localStorage.setItem('bt_flujo_tc', FLUJO_TC || ''); } catch(e){} renderFlujo(); refreshFlujoReserva(); }
+function flUSD(monto, moneda, tc){
+  monto = Number(monto) || 0; if (!monto) return 0;
+  if ((moneda || 'USD') === 'USD') return monto;
+  const t = Number(tc) > 0 ? Number(tc) : FLUJO_TC; return t > 0 ? monto / t : null;
+}
+const flUsd = v => (v < 0 ? '−' : '') + 'US$ ' + Math.abs(v).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+function bspPagoDe(fechaEmision){ const p = fechaEmision ? findBspPeriod(fechaEmision) : null; return p ? p[3] : ''; }
+const FL_CONFIRMADA = r => r.estado === 'aceptado' || r.estado === 'pagado';
+// Movimientos de una reserva: cobros y pagos ya hechos (reales) y los previstos (cuotas de cobro y vencimientos a proveedores)
+function movimientosReserva(r, conGrupo){
+  const out = [], hoy = todayISO(), ref = { id: r.id, codigo: r.codigo || '', cliente: r.cliente || '' };
+  const add = (o) => out.push({ ...ref, ...o });
+  if (r.estado === 'cancelado' || r.estado === 'perdida'){
+    // Solo lo que realmente se movió
+  }
+  let cobrado = 0;
+  objToArr(r.pagos).forEach(p => { const u = flUSD(p.monto, p.moneda || r.moneda, p.tipoCambio); if (u === 0) return; if (u === null) return add({ tipo:'in', real:true, sinTC:true, fecha:p.fecha||'', concepto:'Cobro', monto:Number(p.monto)||0, moneda:p.moneda }); cobrado += u; add({ tipo:'in', real:true, fecha:p.fecha || '', usd:u, concepto:'Cobro' + (p.medio ? ' · ' + p.medio : '') }); });
+  if (FL_CONFIRMADA(r)){
+    let total = 0, faltaTC = false;
+    objToArr(r.cotizado).forEach(c => { const u = flUSD(c.monto, c.moneda || r.moneda, c.tipoCambio); if (u === null) faltaTC = true; else total += u; });
+    if (faltaTC) add({ tipo:'in', real:false, sinTC:true, fecha:'', concepto:'Valor cotizado con montos en pesos sin T.C.' });
+    let pendiente = Math.max(0, total - cobrado);
+    if (pendiente > 0.5){
+      const plan = objToArr(r.planCobro).filter(c => c.fecha && Number(c.pct) > 0).sort((a,b) => a.fecha.localeCompare(b.fecha));
+      let aplicado = cobrado, pctUsado = 0;
+      plan.forEach((c, i) => { const m = total * Number(c.pct) / 100; pctUsado += Number(c.pct); const cubre = Math.min(m, aplicado); aplicado -= cubre; const resta = m - cubre; if (resta > 0.5) add({ tipo:'in', real:false, fecha:c.fecha, usd:resta, concepto:`Cuota ${i + 1} a cobrar (${c.pct}%)` }); });
+      const restoPlan = total * Math.max(0, 100 - pctUsado) / 100, cubreR = Math.min(restoPlan, aplicado), resta = restoPlan - cubreR;
+      if (resta > 0.5) add({ tipo:'in', real:false, fecha:r.fechaInicio || '', usd:resta, concepto: plan.length ? 'Resto a cobrar' : 'Saldo a cobrar' });
+    }
+  }
+  objToArr(r.costos).forEach(c => {
+    const u = flUSD(c.monto, c.moneda || r.moneda, c.tipoCambio); if (u === 0) return;
+    const pagado = !!(c.pagado || c.fechaPago), venc = c.medio === 'bsp' ? bspPagoDe(c.fechaEmision) : (c.fechaVencimiento || '');
+    if (!pagado && !FL_CONFIRMADA(r)) return;
+    const concepto = 'Pago a ' + (c.proveedor || c.concepto || c.tipo || 'proveedor') + (c.medio === 'bsp' ? ' (BSP)' : '');
+    if (u === null) return add({ tipo:'out', real:pagado, sinTC:true, fecha: pagado ? (c.fechaPago || venc) : venc, concepto, monto:Number(c.monto)||0, moneda:c.moneda });
+    add({ tipo:'out', real:pagado, fecha: pagado ? (c.fechaPago || venc) : venc, usd:u, concepto });
+  });
+  if (conGrupo && r.grupoId) out.push(...movimientosGrupo(r.grupoId, ref));
+  return out;
+}
+function movimientosGrupo(gid, ref){
+  const out = [], comp = (COMP_GRUPOS || {})[gid] || {}, nombre = (GRUPOS_IDX[gid] || {}).nombre || 'Grupo';
+  Object.keys(comp).forEach(pid => { const p = comp[pid] || {}; Object.keys(p.cuotas || {}).forEach((cid, i) => {
+    const c = p.cuotas[cid] || {}, monto = (c.monto != null && c.monto !== '') ? Number(c.monto) || 0 : (Number(p.total) || 0) * (Number(c.pct) || 0) / 100;
+    if (!(monto > 0)) return;
+    const u = flUSD(monto, p.moneda || 'USD', p.tipoCambio), concepto = `Pago a ${p.nombre || 'proveedor'} · cuota ${i + 1} (${nombre})`;
+    const o = { ...(ref || { id:'', codigo: nombre, cliente:'' }), grupo: gid, tipo:'out', real: !!c.pagado, fecha: c.fecha || '', concepto };
+    out.push(u === null ? { ...o, sinTC:true, monto, moneda:p.moneda } : { ...o, usd:u });
+  }); });
+  return out;
+}
+function todosLosMovimientos(){
+  const out = [], gruposVistos = new Set();
+  STATE.reservas.forEach(r => { out.push(...movimientosReserva(r, false)); if (r.grupoId && !gruposVistos.has(r.grupoId) && FL_CONFIRMADA(r)){ gruposVistos.add(r.grupoId); out.push(...movimientosGrupo(r.grupoId, { id:r.id, codigo:r.codigo || '', cliente:r.cliente || '' })); } });
+  return out;
+}
+function flPeriodo(fecha, vista){
+  const d = new Date(fecha + 'T12:00:00');
+  if (vista === 'mes') return { k: fecha.slice(0,7), desde: fecha.slice(0,7) + '-01', label: MESES_LABELS[d.getMonth()] + ' ' + d.getFullYear() };
+  const dia = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dia); const iso = d.toISOString().slice(0,10); const fin = new Date(d); fin.setDate(fin.getDate() + 6);
+  return { k: iso, desde: iso, label: `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')} al ${String(fin.getDate()).padStart(2,'0')}/${String(fin.getMonth()+1).padStart(2,'0')}` };
+}
+function flSumaPeriodos(n, vista, desde){
+  const out = [], d = new Date(desde + 'T12:00:00');
+  for (let i = 0; i < n; i++){ const p = flPeriodo(d.toISOString().slice(0,10), vista); out.push(p); if (vista === 'mes') d.setMonth(d.getMonth() + 1, 1); else d.setDate(d.getDate() + 7); }
+  return out;
+}
+function flDetalleHtml(ms){
+  return ms.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha))).map(m => `<tr class="det"><td>${m.fecha ? fmtDate(m.fecha) : 'Sin fecha'} · ${m.id ? `<a href="#" onclick="event.preventDefault();event.stopPropagation();openReserva('${escHtml(m.id)}')">${escHtml(m.codigo || 'Reserva')}</a>` : escHtml(m.codigo)} ${escHtml(m.cliente || '')} — ${escHtml(m.concepto)}${m.real ? '' : '<span class="fl-prev">previsto</span>'}</td><td class="num in">${m.tipo === 'in' ? flUsd(m.usd) : ''}</td><td class="num">${m.tipo === 'out' ? flUsd(m.usd) : ''}</td><td></td><td></td></tr>`).join('');
+}
+function toggleFlujoPer(k){ FLUJO_ABIERTOS.has(k) ? FLUJO_ABIERTOS.delete(k) : FLUJO_ABIERTOS.add(k); renderFlujo(); }
+function renderFlujo(){
+  const body = document.getElementById('flujo-body'); if (!body) return;
+  const tcIn = document.getElementById('fl-tc'); if (tcIn && document.activeElement !== tcIn) tcIn.value = FLUJO_TC || '';
+  document.querySelectorAll('#fl-vista button').forEach(b => b.classList.toggle('on', b.dataset.v === FLUJO_VISTA));
+  const hoy = todayISO(), vista = FLUJO_VISTA, todos = todosLosMovimientos();
+  const ok = todos.filter(m => !m.sinTC && m.fecha && m.usd), sinFecha = todos.filter(m => !m.sinTC && !m.fecha && m.usd), sinTC = todos.filter(m => m.sinTC);
+  const real = ok.filter(m => m.real), prev = ok.filter(m => !m.real);
+  const signo = m => m.tipo === 'in' ? m.usd : -m.usd, suma = a => a.reduce((x, m) => x + signo(m), 0), sumaT = (a, t) => a.filter(m => m.tipo === t).reduce((x, m) => x + m.usd, 0);
+  const saldoHoy = suma(real.filter(m => m.fecha <= hoy));
+  const atrasados = prev.filter(m => m.fecha < hoy);
+  const actual = flPeriodo(hoy, vista), nPas = 2, nFut = vista === 'mes' ? 6 : 12;
+  const ini = new Date(actual.desde + 'T12:00:00'); if (vista === 'mes') ini.setMonth(ini.getMonth() - nPas, 1); else ini.setDate(ini.getDate() - 7 * nPas);
+  const pers = flSumaPeriodos(nPas + nFut, vista, ini.toISOString().slice(0,10));
+  const finRango = (() => { const d = new Date(pers[pers.length - 1].desde + 'T12:00:00'); if (vista === 'mes') d.setMonth(d.getMonth() + 1, 1); else d.setDate(d.getDate() + 7); return d.toISOString().slice(0,10); })();
+  let saldo = suma(real.filter(m => m.fecha < pers[0].desde));
+  const en90 = (() => { const d = new Date(hoy + 'T12:00:00'); d.setDate(d.getDate() + 90); return d.toISOString().slice(0,10); })();
+  const prox = prev.filter(m => m.fecha >= hoy && m.fecha <= en90);
+  let filas = '', primeroNeg = null;
+  pers.forEach((p, i) => {
+    const hasta = pers[i + 1] ? pers[i + 1].desde : finRango, esPasado = p.desde < actual.desde, esActual = p.k === actual.k;
+    let ms = ok.filter(m => m.fecha >= p.desde && m.fecha < hasta && (m.real || m.fecha >= hoy));
+    if (esActual && atrasados.length){
+      const ent = sumaT(atrasados, 'in'), sal = sumaT(atrasados, 'out'); saldo += ent - sal;
+      filas += `<tr class="per atr" onclick="toggleFlujoPer('atr')"><td>${FLUJO_ABIERTOS.has('atr') ? '▾' : '▸'} Atrasado (previsto antes de hoy)</td><td class="num in">${flUsd(ent)}</td><td class="num">${flUsd(sal)}</td><td class="num">${flUsd(ent - sal)}</td><td class="num ${saldo < 0 ? 'neg' : ''}">${flUsd(saldo)}</td></tr>` + (FLUJO_ABIERTOS.has('atr') ? flDetalleHtml(atrasados) : '');
+      if (saldo < 0 && !primeroNeg) primeroNeg = { label: 'lo atrasado', saldo };
+    }
+    const ent = sumaT(ms, 'in'), sal = sumaT(ms, 'out'); saldo += ent - sal;
+    if (saldo < -0.5 && !esPasado && !primeroNeg) primeroNeg = { label: p.label, saldo };
+    filas += `<tr class="per ${esPasado ? 'pasado' : ''}" onclick="toggleFlujoPer('${p.k}')"><td>${ms.length ? (FLUJO_ABIERTOS.has(p.k) ? '▾ ' : '▸ ') : '<span style="display:inline-block;width:12px"></span>'}${escHtml(p.label)}${esActual ? ' <span class="fl-prev">actual</span>' : ''}</td><td class="num in">${ent ? flUsd(ent) : '—'}</td><td class="num">${sal ? flUsd(sal) : '—'}</td><td class="num">${ent || sal ? flUsd(ent - sal) : '—'}</td><td class="num ${saldo < -0.5 ? 'neg' : ''}">${flUsd(saldo)}</td></tr>` + (FLUJO_ABIERTOS.has(p.k) ? flDetalleHtml(ms) : '');
+  });
+  const despues = prev.filter(m => m.fecha >= finRango);
+  const kpi = (l, v, sub, neg) => `<div class="fl-kpi"><div class="l">${l}</div><div class="v ${neg ? 'neg' : ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+  body.innerHTML = `<div class="fl-kpis">
+      ${kpi('Saldo de caja de reservas hoy', flUsd(saldoHoy), 'Cobrado menos pagado a proveedores', saldoHoy < 0)}
+      ${kpi('A cobrar · próximos 90 días', flUsd(sumaT(prox, 'in')), `${prox.filter(m => m.tipo === 'in').length} cuotas previstas`)}
+      ${kpi('A pagar · próximos 90 días', flUsd(sumaT(prox, 'out')), `${prox.filter(m => m.tipo === 'out').length} vencimientos`)}
+      ${kpi('Atrasado', flUsd(sumaT(atrasados, 'in') - sumaT(atrasados, 'out')), `A cobrar ${flUsd(sumaT(atrasados, 'in'))} · a pagar ${flUsd(sumaT(atrasados, 'out'))}`, sumaT(atrasados, 'in') - sumaT(atrasados, 'out') < 0)}
+    </div>
+    ${primeroNeg ? `<div class="fl-alerta">La caja queda negativa en <b>${escHtml(primeroNeg.label)}</b> (${flUsd(primeroNeg.saldo)}): hay pagos a proveedores antes de que entren los cobros.</div>` : ''}
+    <div style="overflow-x:auto"><table class="fl-t"><thead><tr><th>${vista === 'mes' ? 'Mes' : 'Semana'}</th><th class="num">Cobros</th><th class="num">Pagos</th><th class="num">Neto</th><th class="num">Saldo</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <div class="upload-hint" style="margin-top:6px">Los períodos pasados muestran lo que realmente se cobró y pagó; desde hoy se suman los cobros y pagos previstos. Toque un período para ver el detalle.${despues.length ? ` Hay ${despues.length} movimientos previstos más adelante (${flUsd(sumaT(despues, 'in'))} a cobrar, ${flUsd(sumaT(despues, 'out'))} a pagar).` : ''}</div>
+    ${sinFecha.length ? `<div class="fl-aviso"><b>${sinFecha.length} movimientos sin fecha</b> no entran en el flujo. Cargue el vencimiento del pago en el costo, la fecha del pago, o la fecha de inicio / plan de cobro en la reserva:<table class="fl-t" style="margin-top:6px">${flDetalleHtml(sinFecha)}</table></div>` : ''}
+    ${sinTC.length ? `<div class="fl-aviso"><b>${sinTC.length} montos en pesos sin tipo de cambio</b> no entran en el flujo. Cargue el T.C. en cada línea o un T.C. de referencia arriba.<div style="margin-top:4px">${[...new Map(sinTC.map(m => [m.id || m.codigo, m])).values()].map(m => m.id ? `<a href="#" onclick="event.preventDefault();openReserva('${escHtml(m.id)}')">${escHtml(m.codigo || 'Reserva')}</a>` : escHtml(m.codigo)).join(' · ')}</div></div>` : ''}`;
+}
+// Flujo dentro de Editar reserva
+function cobroRowHtml(c){
+  return `<div class="cobro-row" data-row-id="${escHtml(c.id || ('new_' + Date.now() + Math.random().toString(36).slice(2,6)))}"><input type="date" class="cobro-fecha" value="${escHtml(c.fecha || '')}" onchange="saveReserva()"><input type="number" class="cobro-pct" step="0.01" value="${c.pct ?? ''}" placeholder="%" style="width:80px" onchange="saveReserva()"><span style="font-size:12px;color:rgba(43,43,43,.55)">% del valor cotizado</span><button type="button" class="item-delete-btn" onclick="this.closest('.cobro-row').remove();saveReserva()">✕</button></div>`;
+}
+function addCobro(){ document.getElementById('cobro-list').insertAdjacentHTML('beforeend', cobroRowHtml({})); }
+function refreshFlujoReserva(){
+  const el = document.getElementById('flujo-reserva'); if (!el || !reservaCtx || !reservaCtx.id) { if (el) el.innerHTML = ''; return; }
+  const r = STATE.reservas.find(x => x.id === reservaCtx.id); if (!r) return;
+  const ms = movimientosReserva(r, true), ok = ms.filter(m => !m.sinTC && m.fecha && m.usd).sort((a,b) => a.fecha.localeCompare(b.fecha) || (a.tipo === 'in' ? -1 : 1));
+  const sinF = ms.filter(m => !m.sinTC && !m.fecha && m.usd), sinTC = ms.filter(m => m.sinTC), hoy = todayISO();
+  let saldo = 0, neg = null;
+  const filas = ok.map(m => { saldo += m.tipo === 'in' ? m.usd : -m.usd; if (saldo < -0.5 && !neg) neg = { fecha: m.fecha, saldo }; const atr = !m.real && m.fecha < hoy;
+    return `<tr><td style="white-space:nowrap">${fmtDate(m.fecha)}</td><td>${escHtml(m.concepto)}${m.real ? '' : `<span class="fl-prev">${atr ? 'atrasado' : 'previsto'}</span>`}</td><td class="num in">${m.tipo === 'in' ? flUsd(m.usd) : ''}</td><td class="num">${m.tipo === 'out' ? flUsd(m.usd) : ''}</td><td class="num ${saldo < -0.5 ? 'neg' : ''}">${flUsd(saldo)}</td></tr>`; }).join('');
+  el.innerHTML = (neg ? `<div class="fl-alerta">La caja de esta reserva queda negativa el <b>${fmtDate(neg.fecha)}</b> (${flUsd(neg.saldo)}): habría que adelantar fondos.</div>` : '')
+    + (ok.length ? `<div style="overflow-x:auto"><table class="fl-t"><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="upload-hint">Todavía no hay movimientos con fecha.</div>')
+    + (sinF.length ? `<div class="fl-aviso">Sin fecha (no entran en el flujo): ${sinF.map(m => escHtml(m.concepto) + ' ' + flUsd(m.usd)).join(' · ')}. Cargue el vencimiento del pago en el costo o la fecha de inicio del viaje.</div>` : '')
+    + (sinTC.length ? `<div class="fl-aviso">Hay montos en pesos sin tipo de cambio que no entran en el flujo. Cargue el T.C. en cada línea o un T.C. de referencia en Gestión interna › Flujo de caja.</div>` : '');
 }
 
 // ── RENDER ───────────────────────────────────────────────────────────────
 function renderAll(){
   renderReservasTable();
+  if (document.getElementById('view-flujo') && document.getElementById('view-flujo').style.display !== 'none') renderFlujo();
+  refreshFlujoReserva();
   if (window.renderRecibos) renderRecibos();
   renderTable('facturas');
   renderTable('recordatorios');
@@ -2651,7 +2813,7 @@ function costoRowHtml(c, monedaReserva){
   const cMoneda = c.moneda || monedaReserva || 'ARS';
   const medio = c.medio || 'otro';
   const showFechaEmision = c.tipo==='Aéreo' && medio==='bsp';
-  const showVencimientoTarjeta = medio==='tarjeta';
+  const showVencimientoTarjeta = medio!=='bsp';
   return `<div class="item-card costo-row" data-row-id="${c.id}" data-pagado="${c.pagado?'true':'false'}">
     <div class="item-card-header"><span class="drag-h" title="Arrastrar para cambiar el orden">⋮⋮</span><span class="pleg-t" onclick="togglePlegar(this)" title="Plegar / desplegar">▾</span><span class="item-card-label pleg-t" onclick="togglePlegar(this)">Costo</span><span class="item-card-sum" onclick="togglePlegar(this)"></span><button type="button" class="item-delete-btn" onclick="quitarFila(this,'.costo-row')">✕</button></div>
     <div class="linea-1">
@@ -2669,7 +2831,7 @@ function costoRowHtml(c, monedaReserva){
         </div>
       </div>
       <div class="item-field costo-fechaemision-wrap item-field-date" style="${showFechaEmision?'':'display:none'}"><span class="item-field-label">Fecha de emisión del billete (para BSP)</span><input type="date" class="costo-fecha-emision" value="${c.fechaEmision||''}"></div>
-      <div class="item-field costo-vencimiento-tarjeta-wrap item-field-date" style="${showVencimientoTarjeta?'':'display:none'}"><span class="item-field-label">Vencimiento de la tarjeta</span><input type="date" class="costo-vencimiento-tarjeta" value="${c.fechaVencimiento||''}"></div>
+      <div class="item-field costo-vencimiento-tarjeta-wrap item-field-date" style="${showVencimientoTarjeta?'':'display:none'}"><span class="item-field-label costo-venc-label">${medio==='tarjeta' ? 'Vencimiento de la tarjeta' : 'Vencimiento del pago'}</span><input type="date" class="costo-vencimiento-tarjeta" value="${c.fechaVencimiento||''}"></div>
       <div class="item-field item-field-date"><span class="item-field-label">Fecha de pago (si ya se pagó)</span><input type="date" class="costo-fecha-pago" value="${c.fechaPago||''}"></div>
     </div>
     <details class="mas-op" ${(c.modo && c.modo!=='total') || c.tipoCambio ? 'open' : ''}><summary>Tipo de cambio y valor por persona o habitación</summary>
@@ -2696,7 +2858,7 @@ function onCostoRowChange(el){
   if (wrap) wrap.style.display = (tipo==='Aéreo' && medio==='bsp') ? '' : 'none';
   pppUpdate(row.querySelector('.costo-tipo'));
   const wrapTarjeta = row.querySelector('.costo-vencimiento-tarjeta-wrap');
-  if (wrapTarjeta) wrapTarjeta.style.display = (medio==='tarjeta') ? '' : 'none';
+  if (wrapTarjeta){ wrapTarjeta.style.display = (medio!=='bsp') ? '' : 'none'; const lb = wrapTarjeta.querySelector('.costo-venc-label'); if (lb) lb.textContent = medio==='tarjeta' ? 'Vencimiento de la tarjeta' : 'Vencimiento del pago'; }
   recalcDerived();
 }
 // El monto se puede cargar como total, por persona (valor × cantidad) o, en hotelería, por tipo de habitación
@@ -3379,6 +3541,13 @@ function renderReservaPanel(){
       <button type="button" class="add-item-btn" onclick="addComprobante()">+ Agregar comprobante (link)</button>
       <div class="upload-hint">Subí el archivo a Drive u otro servicio y pegá acá el link para compartir.</div>
     </div>
+    <div class="psec">
+      <div class="psec-title">Flujo de caja (USD)</div>
+      <div class="upload-hint" style="margin-bottom:8px">Plan de cobro: en qué fechas debe pagar el cliente y qué porcentaje del valor cotizado. Si no carga cuotas, el saldo se espera para la fecha de inicio del viaje.</div>
+      <div id="cobro-list">${objToArr(d.planCobro).sort((a,b)=>String(a.fecha||'').localeCompare(String(b.fecha||''))).map(cobroRowHtml).join('')}</div>
+      <button type="button" class="add-item-btn" onclick="addCobro()">+ Agregar cuota de cobro</button>
+      <div id="flujo-reserva" style="margin-top:12px"></div>
+    </div>
     ${reservaCtx.id ? historialHtml(STATE.reservas.find(r => r.id === reservaCtx.id)) : ''}
   
     </div>
@@ -3388,6 +3557,7 @@ function renderReservaPanel(){
   applyRolePanelUI();
   renderLastEdit();
   refreshPagoQuien();
+  refreshFlujoReserva();
 }
 // ── HISTORIAL de la reserva: una entrada por cambio importante (estado, dueño, fechas, pagos), con fecha y quién ──
 // Quitar una línea de la reserva (pago, costo, ítem cotizado…) con aviso y "Deshacer"
@@ -3467,7 +3637,7 @@ async function saveReserva(){
     estado: gv('r-estado'), fechaCotizacion: gv('r-fecha-cotizacion'),
     fechaInicio: gv('r-fecha-inicio'), fechaFin: gv('r-fecha-fin'),
     pasajeros: parseInt(gv('r-pasajeros'),10)||'', notas: gv('r-notas'),
-    pagos: {}, reparto: {}, comprobantes: {}, costos: {}, cotizado: {}, facturacion: {}, pasajeroIds: {},
+    pagos: {}, reparto: {}, comprobantes: {}, costos: {}, cotizado: {}, facturacion: {}, pasajeroIds: {}, planCobro: {},
     // Vínculos de origen (prospecto del kanban / cotización): no son campos del
     // formulario, así que se copian para que el set() completo no los borre.
     ...Object.fromEntries(['prospectoId','cotizacionId','cotizacionCodigo','propuestaAceptada','creadoPor','creadoEn']
@@ -3553,6 +3723,10 @@ async function saveReserva(){
       numero: row.querySelector('.factura-numero').value.trim(),
       link: row.querySelector('.factura-link').value.trim(),
     };
+  });
+  document.querySelectorAll('.cobro-row').forEach(row => {
+    const fecha = row.querySelector('.cobro-fecha').value, pct = parseFloat(row.querySelector('.cobro-pct').value) || 0;
+    if (fecha || pct) val.planCobro[rid(row)] = { fecha, pct };
   });
   document.querySelectorAll('#pasajeros-chips .pasajero-chip').forEach(el => {
     val.pasajeroIds[el.dataset.pasajeroId] = true;
