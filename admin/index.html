@@ -425,7 +425,10 @@ function eventosCal(){
 function pintarCalendario(){
   const box = $('cal'); if (!box) return;
   const eventos = eventosCal();
-  CalendarioAgenda.mostrar(box, { hoy:hoyISO(), eventos:dia => eventos[dia] || [],
+  // Viajes confirmados (reservas aceptadas o pagadas con fecha) para la vista Viajes
+  const viajes = Object.keys(RES).map(id => ({ id, ...RES[id] })).filter(r => (r.estado === 'aceptado' || r.estado === 'pagado') && r.fechaInicio)
+    .map(r => ({ t: [r.codigo, r.concepto || r.cliente].filter(Boolean).join(' · '), desde: r.fechaInicio, hasta: r.fechaFin || r.fechaInicio, href: (ROL === 'cotizador' ? 'mis-reservas.html' : 'gestioninterna.html') + '?reserva=' + encodeURIComponent(r.id) }));
+  CalendarioAgenda.mostrar(box, { hoy:hoyISO(), eventos:dia => eventos[dia] || [], viajes,
     verCalendario:ROL === 'cotizador' ? 'mis-reservas.html#calendario' : 'gestioninterna.html#calendario' });
 }
 

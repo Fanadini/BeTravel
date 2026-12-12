@@ -112,7 +112,10 @@
     var id = 'ui-chips-' + clave, barra = document.getElementById(id);
     if (!barra || barra.nextElementSibling !== ancla){ if (barra) barra.parentNode.removeChild(barra); barra = document.createElement('div'); barra.className = 'ui-chips'; barra.id = id; ancla.parentNode.insertBefore(barra, ancla); }
     // Los controles fijos (buscador) se muestran en la barra; se mueven una sola vez por render de la página
-    fijos.forEach(function(f){ if (!barra.contains(f)){ var w = document.createElement('span'); w.className = 'ui-fijo'; barra.insertBefore(w, barra.firstChild); w.appendChild(f); } });
+    fijos.slice().reverse().forEach(function(f){ if (!barra.contains(f)){
+      var foco = document.activeElement === f, sel = foco && f.setSelectionRange ? [f.selectionStart, f.selectionEnd] : null;
+      var w = document.createElement('span'); w.className = 'ui-fijo'; barra.insertBefore(w, barra.firstChild); w.appendChild(f);
+      if (foco){ f.focus(); if (sel) try { f.setSelectionRange(sel[0], sel[1]); } catch (e) {} } } });
     [].slice.call(barra.querySelectorAll('.ui-fijo')).forEach(function(w){ if (!w.firstChild || fijos.indexOf(w.firstChild) < 0) w.parentNode.removeChild(w); });
     [].slice.call(barra.querySelectorAll('.ui-chip, .ui-cbtn.ui-add, .ui-cbtn.ui-clr')).forEach(function(x){ x.parentNode.removeChild(x); });
     var act = ctrls.filter(activo);
