@@ -51,15 +51,6 @@ body{font-family:'Inter',sans-serif;background:var(--board);color:var(--dark);di
 .lista th{text-align:left;font-weight:600;font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:rgba(43,43,43,.55);padding:9px 12px;border-bottom:1px solid var(--beige-d);white-space:nowrap}
 .lista td{padding:9px 12px;border-bottom:1px solid rgba(213,206,195,.5);vertical-align:middle}
 .lista tr.fila{cursor:pointer}
-.cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.cal-w{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:rgba(43,43,43,.5);padding:4px 6px}
-.cal-c{background:#fff;border-radius:8px;min-height:92px;padding:6px;display:flex;flex-direction:column;gap:3px;min-width:0}
-.cal-c.hoy{box-shadow:inset 0 0 0 2px var(--teal)}
-.cal-n{font-size:11px;color:rgba(43,43,43,.55);font-weight:600}
-.cal-i{font-size:10.5px;line-height:1.3;padding:2px 5px;border-radius:4px;background:rgba(15,61,62,.08);color:var(--teal);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cal-i.t{background:#fdf3e2;color:#8a5a00}
-.cal-mas{font-size:10px;color:rgba(43,43,43,.55)}
-@media(max-width:640px){.cal-c{min-height:64px;padding:4px}.cal-i{font-size:9.5px}}
 .lista tr.fila:hover{background:var(--teal-l)}
 .vacio{padding:30px;text-align:center;font-size:12px;color:rgba(43,43,43,.5)}
 .pill{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--teal-l);color:var(--teal);white-space:nowrap}
@@ -155,15 +146,17 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
 .it-cos{grid-template-columns:1fr 1fr 110px 70px 24px}
 @media(max-width:640px){.it-cot,.it-pag,.it-cos{grid-template-columns:1fr 1fr}.it-row .x{justify-self:end}}
 .add{font-family:'Inter',sans-serif;font-size:12px;color:var(--teal);background:transparent;border:1.5px dashed var(--beige-d);border-radius:7px;padding:6px 10px;cursor:pointer;margin-bottom:6px}
-.tabs-b{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
-.tabs-b button{font-family:'Inter',sans-serif;font-size:12px;font-weight:500;padding:7px 14px;border-radius:7px;border:1px solid var(--beige-d);background:var(--white);color:var(--teal);cursor:pointer}
-.tabs-b button.on{background:var(--teal);color:var(--white);border-color:var(--teal)}
+.tabs{background:rgba(15,61,62,.95);height:42px;display:flex;align-items:center;padding:0 16px;gap:4px;flex-shrink:0;overflow-x:auto}
+.tab-btn{font-family:'Inter',sans-serif;font-size:12px;font-weight:500;padding:8px 14px;border-radius:7px 7px 0 0;border:none;background:transparent;color:rgba(230,225,216,.55);cursor:pointer;transition:all .15s;white-space:nowrap}
+.tab-btn:hover{color:var(--beige);background:rgba(255,255,255,.06)}
+.tab-btn.on{background:var(--board);color:var(--teal);font-weight:600}
 </style>
 <link rel="icon" type="image/png" sizes="192x192" href="../favicon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="../favicon-512.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="tarjetas-cifras.css">
+<link rel="stylesheet" href="calendario-agenda.css">
 </head>
 <body>
 
@@ -187,15 +180,16 @@ textarea{width:100%;min-height:140px;resize:vertical;line-height:1.5}
 <div class="loading-overlay" id="lo"><div class="spinner"></div><div class="loading-text">Conectando con Firebase…</div></div>
 
 <script src="tarjetas-cifras.js"></script>
+<script src="calendario-agenda.js"></script>
 <script src="nav.js"></script>
 <script src="ui.js"></script>
 <script src="ordenar.js"></script>
 <script>AdminNav.mount({ pagina:'compartidas' });</script>
 
+<div class="tabs" id="tabs"></div>
 <div class="main">
   <div class="banner" id="banner"></div>
   <div class="scroll" id="view-list">
-    <div class="tabs-b" id="tabs"></div>
     <div id="vista"></div>
   </div>
 </div>
@@ -313,53 +307,43 @@ function setTab(t){ TAB = t; render(); }
 function render(){
   sincronizarSub();
   setTimeout(refrescarModal, 0);
-  document.getElementById('tabs').innerHTML = [['resumen', 'Resumen'], ['res', 'Reservas'], ['pax', 'Pasajeros'], ['rec', 'Recibos'], ['cal', 'Calendario']].filter(([k]) => TABS_ON.includes(k)).map(([k, l]) => `<button class="${TAB === k ? 'on' : ''}" onclick="setTab('${k}')">${l}</button>`).join('');
+  document.getElementById('tabs').innerHTML = [['resumen', 'Resumen'], ['res', 'Reservas'], ['pax', 'Pasajeros'], ['rec', 'Recibos'], ['cal', 'Calendario']].filter(([k]) => TABS_ON.includes(k)).map(([k, l]) => `<button class="tab-btn${TAB === k ? ' on' : ''}" onclick="setTab('${k}')">${l}</button>`).join('');
   const v = document.getElementById('vista');
   if (TAB === 'resumen' && window.vistaResumen) { v.innerHTML = vistaResumen(); return; }
   if (TAB === 'pax' && window.vistaPasajeros) { v.innerHTML = vistaPasajeros(); return; }
   if (TAB === 'rec' && window.vistaRecibos) { v.innerHTML = vistaRecibos(); return; }
-  if (TAB === 'cal') { v.innerHTML = vistaCalendario(); return; }
+  if (TAB === 'cal') { v.innerHTML = vistaCalendario(); pintarAgenda(); return; }
   const q = BUSCA.toLowerCase();
   const ids = Object.keys(RES).filter(id => !q || [RES[id].codigo, RES[id].cliente, RES[id].concepto].join(' ').toLowerCase().includes(q)).sort((a, b) => String(RES[b].fechaInicio || '').localeCompare(String(RES[a].fechaInicio || '')));
   let h = `<div class="section-head"><h2>Mis reservas</h2><div class="row-btns"><input type="search" placeholder="Buscar…" value="${esc(BUSCA)}" oninput="BUSCA=this.value;render();this.focus()" style="font-family:'Inter',sans-serif;font-size:12px;border:1px solid var(--beige-d);border-radius:7px;padding:7px 9px">${CURRENT_USER.rol === 'cotizador' ? '<button class="btn" onclick="editarReserva()">+ Nueva reserva</button>' : ''}</div></div>`
     + `<div class="hint">${NOTA_STAFF || 'Las que creaste las podés editar. Las que te compartió un administrador se ven en solo lectura.'}</div>`;
   if (!ids.length) return v.innerHTML = h + `<div class="lista"><div class="vacio">${CARGADO ? (q ? 'Ninguna reserva coincide con la búsqueda.' : 'Todavía no tenés reservas. Creá la primera con "+ Nueva reserva".') : 'Cargando…'}</div></div>`;
-  v.innerHTML = h + '<div class="lista"><table><thead><tr><th>Código</th><th>Cliente</th><th>Concepto</th><th>Inicio</th><th>Estado</th><th class="num">Valor cotizado</th><th class="num">Pagado</th><th class="num">Saldo</th><th></th></tr></thead><tbody>' + ids.map(id => {
+  v.innerHTML = h + '<div data-chips="mr-res" data-chips-tabla="#mr-tabla-res"></div><div class="lista"><table id="mr-tabla-res" data-paginar="mr-res"><thead><tr><th>Código</th><th>Cliente</th><th>Concepto</th><th>Inicio</th><th>Estado</th><th class="num">Valor cotizado</th><th class="num">Pagado</th><th class="num">Saldo</th><th></th></tr></thead><tbody>' + ids.map(id => {
     const r = RES[id], t = totales(r), mia = PROPIAS.has(id);
     return `<tr class="fila" onclick="${mia ? `editarReserva('${esc(id)}')` : `verReserva('${esc(id)}')`}"><td>${esc(r.codigo || '—')}</td><td><strong>${esc(r.cliente || '—')}</strong></td><td>${esc(r.concepto || '')}</td><td>${fecha(r.fechaInicio)}</td><td><span class="pill">${esc(ESTADOS[r.estado] || r.estado || '—')}</span></td><td class="num">${money(t.cot, r.moneda)}</td><td class="num">${money(t.pag, r.moneda)}</td><td class="num"><strong style="color:${t.saldo > 0.005 ? 'var(--red)' : 'var(--green)'}">${money(t.saldo, r.moneda)}</strong></td><td>${mia ? '<span class="pill ok">Mía</span>' : '<span class="pill">Compartida</span>'}</td></tr>`;
   }).join('') + '</tbody></table></div>';
 }
 let TABS_ON = ['resumen', 'res', 'pax', 'rec', 'cal'];
 // ── CALENDARIO: viajes de las reservas propias y compartidas, y vencimientos de tarjeta pendientes ──
-let CAL_MES = '';
-const MESES_CAL = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const isoDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function calMover(n){ if (n === 0) CAL_MES = isoDe(new Date()).slice(0, 7); else { const [y, m] = CAL_MES.split('-').map(Number); CAL_MES = isoDe(new Date(y, m - 1 + n, 1)).slice(0, 7); } render(); }
-function eventosCalendario(){
-  const ev = {}, add = (f, o) => (ev[f] = ev[f] || []).push(o);
+function eventosDia(dia){
+  const out = [];
   Object.keys(RES).forEach(id => {
     const r = RES[id]; if (r.estado === 'cancelado' || r.estado === 'perdida') return;
-    const abrir = PROPIAS.has(id) ? `editarReserva('${esc(id)}')` : `verReserva('${esc(id)}')`;
-    if (r.fechaInicio){
-      const fin = r.fechaFin && r.fechaFin >= r.fechaInicio ? r.fechaFin : r.fechaInicio;
-      for (let d = new Date(r.fechaInicio + 'T00:00:00'), n = 0; isoDe(d) <= fin && n < 62; d.setDate(d.getDate() + 1), n++)
-        add(isoDe(d), { k: 'r', t: [r.concepto, r.cliente].filter(Boolean).join(' · ') || r.codigo || '—', abrir });
-    }
-    arr(r.costos).forEach(c => { if (c.medio === 'tarjeta' && !c.pagado && c.fechaVencimiento) add(c.fechaVencimiento, { k: 't', t: `Vence tarjeta · ${c.proveedor || 'sin proveedor'} · ${money(c.monto, c.moneda || r.moneda)}`, abrir }); });
+    const abrir = () => PROPIAS.has(id) ? editarReserva(id) : verReserva(id);
+    const fin = r.fechaFin && r.fechaFin >= r.fechaInicio ? r.fechaFin : r.fechaInicio;
+    if (r.fechaInicio && dia >= r.fechaInicio && dia <= fin) out.push({ k:'r', t:[r.concepto, r.cliente].filter(Boolean).join(' · ') || r.codigo || 'Reserva',
+      detalle:[r.cliente, fecha(r.fechaInicio) + (fin !== r.fechaInicio ? ' – ' + fecha(fin) : '')].filter(Boolean).join(' · '), abrir });
+    arr(r.costos).forEach(c => { if (c.medio === 'tarjeta' && !c.pagado && c.fechaVencimiento === dia) out.push({ k:'t', t:'Vence tarjeta · ' + (c.proveedor || 'Proveedor sin especificar'), detalle: money(c.monto, c.moneda || r.moneda) + (r.codigo ? ' · ' + r.codigo : ''), abrir }); });
   });
-  return ev;
+  return out;
 }
 function vistaCalendario(){
-  if (!CAL_MES) CAL_MES = isoDe(new Date()).slice(0, 7);
-  const [y, m] = CAL_MES.split('-').map(Number), ev = eventosCalendario(), hoy = isoDe(new Date());
-  let c = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(d => `<div class="cal-w">${d}</div>`).join('') + '<div></div>'.repeat(new Date(y, m - 1, 1).getDay());
-  for (let d = 1, n = new Date(y, m, 0).getDate(); d <= n; d++){
-    const f = `${CAL_MES}-${String(d).padStart(2, '0')}`, it = ev[f] || [];
-    c += `<div class="cal-c${f === hoy ? ' hoy' : ''}"><div class="cal-n">${d}</div>${it.slice(0, 3).map(x => `<div class="cal-i ${x.k}" onclick="${x.abrir}" title="${esc(x.t)}">${esc(x.t)}</div>`).join('')}${it.length > 3 ? `<div class="cal-mas" title="${esc(it.slice(3).map(x => x.t).join('\n'))}">+${it.length - 3} más</div>` : ''}</div>`;
-  }
-  return `<div class="section-head"><h2>Calendario</h2><div class="row-btns"><button class="btn outline small" onclick="calMover(-1)">‹</button><strong style="min-width:140px;text-align:center">${MESES_CAL[m - 1]} ${y}</strong><button class="btn outline small" onclick="calMover(1)">›</button><button class="btn outline small" onclick="calMover(0)">Hoy</button></div></div>`
-    + `<div class="hint">Viajes de tus reservas y de las que te compartieron, y vencimientos de tarjeta pendientes. Tocá un evento para abrir la reserva.</div>`
-    + `<div class="cal-g">${c}</div>`;
+  return `<div class="section-head"><h2>Calendario de viajes</h2></div><div id="calendario-agenda" class="agenda-cal" aria-label="Calendario de viajes"></div>`;
+}
+function pintarAgenda(){
+  const box = document.getElementById('calendario-agenda'); if (!box || !window.CalendarioAgenda) return;
+  CalendarioAgenda.mostrar(box, { hoy: isoDe(new Date()), eventos: eventosDia });
 }
 // ── EDITOR de las reservas propias (solo los campos que maneja la cuenta: nunca reparto ni facturación) ──
 let ED = null;
