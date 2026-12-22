@@ -34,39 +34,15 @@ Contexto operativo para Claude Code. Leer antes de cualquier intervención en es
 
 ---
 
-## Estructura de archivos (raíz del repo)
+## Archivos: lo que no se ve con `ls`
 
-```
-/
-├── CNAME                    ← dominio custom para GitHub Pages (betravel.com.ar)
-├── index.html               ← Home principal
-├── becorporate.html         ← Página Be•Corporate (MICE / corporativo)
-├── vacacional.html          ← Página Be•Travel · Vacacional (premium)
-├── becommunity.html         ← Página Be•Community (grupos de afinidad)
-├── pasajeros.html           ← Formulario público de pasajeros de un grupo (`?g=token`, noindex; escribe en Firebase `grupos`)
-├── form-default.js          ← Preguntas por defecto del formulario de pasajeros (las edita cada grupo desde admin/grupos.html → Formulario)
-├── style.css
-├── robots.txt / sitemap.xml
-├── *.jpg                    ← imágenes (hero, editorial, etc.)
-├── guia_interna/
-│   └── index.html           ← Guía de formación interna
-├── database.rules.json      ← Security Rules de Firebase RTDB (versionadas; publicar manualmente en la consola)
-├── infra/redactor/          ← Worker de Cloudflare para "Redactar con IA", lectura de vuelos y de habitaciones pegadas del cotizador (Workers AI gratis por defecto; se pega en Cloudflare; ver LEEME.md)
-└── admin/
-    ├── index.html            ← Inicio de la app interna (instalable en el celular: `manifest.webmanifest`): botones a cada herramienta según el rol, atajos a pestañas de Gestión interna y resumen del día
-    ├── kanban.html           ← CRM interno (Firebase)
-    ├── gestioninterna.html    ← Finanzas / Reservas / Facturas de proveedores (Firebase)
-    ├── cotizador.html         ← Cotizaciones con itinerario (hoteles por tipo de habitación) → propuesta PDF (A4 vertical) y "Convertir en reserva" (Firebase)
-    ├── grupos.html            ← Grupos de pasajeros (admin/agente): link del formulario, respuestas, habitaciones compartidas vinculadas, export Excel/PDF (Firebase `grupos`)
-    ├── nav.js                 ← Encabezado compartido de las páginas de gestión: botones en escritorio y menú hamburguesa en celular; muestra qué página es y los accesos según el rol (`AdminNav.mount` / `AdminNav.setUser`). "Ver como" (solo admin, desde el inicio): `AdminNav.acceso` hace que cada página use el perfil de otra cuenta para ver lo que ve; los datos se leen y guardan con la sesión del admin
-    ├── ordenar.js             ← Ordena cualquier tabla de listado al hacer clic en los encabezados (clic: ascendente, otra vez: descendente, otra vez: orden original). Se carga después de nav.js y se aplica solo a las tablas sin orden propio
-    ├── plegar.js              ← Tarjetas plegables: toda `.item-card` con `.item-card-header` se pliega/despliega sola (resumen en una línea, "Plegar todos / Desplegar todos" bajo cada lista). Convención del sistema: toda tarjeta repetible nueva usa `.item-card` + `.item-card-header` y carga este script
-    ├── recibos.js             ← Creador de recibos de la pestaña "Recibos" de Gestión interna (formato BETRAVEL, PDF por impresión; Firebase `finanzas/recibos`, contador `finanzas/meta/reciboCounter`)
-    ├── mis-reservas.html      ← Gestión interna del rol cotizador: resumen, reservas propias (`creadoPor`, crea y edita) y compartidas, pasajeros y recibos
-    ├── compartidas.html       ← Reservas compartidas en solo lectura para cuentas cotizador (las elige un admin desde la lista de reservas; Firebase `finanzas/reservasCompartidas`)
-    ├── contratos.html         ← Contratos de intermediación y gestión de viaje grupal (solo admin): datos → documento A4 editable en el propio texto (tipo Word) → PDF, y modelo en blanco (Firebase `finanzas/contratos`)
-    └── SEGURIDAD_FIREBASE.md  ← Pasos manuales: sembrar admin, publicar reglas, backups
-```
+- `pasajeros.html`: público (`?g=token`, noindex), escribe en Firebase `grupos`; preguntas por defecto en `form-default.js`, editables por grupo desde admin/grupos.html.
+- `database.rules.json`: se publica a mano en la consola de Firebase (`admin/SEGURIDAD_FIREBASE.md`).
+- `infra/redactor/`: Worker de Cloudflare para la IA del cotizador; se pega en Cloudflare (LEEME.md).
+- `admin/`: `contratos.html` solo admin; `mis-reservas.html` es la gestión del rol cotizador (`creadoPor`); `compartidas.html` es solo lectura (`finanzas/reservasCompartidas`).
+- Firebase: recibos en `finanzas/recibos` (contador `finanzas/meta/reciboCounter`), contratos en `finanzas/contratos`.
+- Toda tarjeta repetible usa `.item-card` + `.item-card-header` y carga `plegar.js`; `ordenar.js` va después de `nav.js`.
+- "Ver como" (solo admin): las páginas usan `AdminNav.acceso`; los datos se leen y guardan con la sesión del admin.
 
 ---
 
@@ -111,7 +87,7 @@ Contexto operativo para Claude Code. Leer antes de cualquier intervención en es
 - Autosave activo en todas las interacciones
 - 60 prospects cargados, segmentados por sector corporativo
 - Columnas con counter, drag-and-drop con listeners preservados
-- **Crítico:** al modificar HTML complejo, reconstruir el archivo completo es más confiable que chained string replacements
+- Editar con cambios puntuales; reescribir un archivo completo solo si las ediciones fallan
 - **Crítico:** las Firebase security rules deben mantenerse activas — versión de referencia en `database.rules.json`, pasos de publicación en `admin/SEGURIDAD_FIREBASE.md`
 - Roles: `finanzas/meta/usuarios/{email en minúsculas con "." reemplazado por ","}` define `rol: admin|agente|cotizador` (`cotizador` = solo el Cotizador y solo sus propias cotizaciones, forzado también por las reglas). Es también la lista de acceso: con las reglas actuales, una cuenta sin entrada ahí no lee ni escribe `finanzas` ni `kanban`
 - Emails @betravel.com.ar están en Zoho (no Google): para loguearse con Google, cada persona crea una cuenta de Google con su email actual (ver admin/SEGURIDAD_FIREBASE.md)
