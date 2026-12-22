@@ -8,7 +8,7 @@ Contexto operativo para Claude Code. Leer antes de cualquier intervención en es
 
 **Be•Travel** es una agencia B2B especializada en turismo de grupos y corporativo, con sede en Buenos Aires. Pre-operacional: estructura comercial y digital en construcción. Sin casos de clientes cerrados aún.
 
-**Propietario:** Facu (Facundo) — también trabaja como Mobility Analyst en Deel bajo Monotributo.
+**Propietario:** Facu (Facundo)
 
 **Posicionamiento central:** partner de ejecución, no canal de distribución. El diferencial es el criterio (juicio previo), no el destino ni el precio.
 
@@ -94,28 +94,11 @@ Contexto operativo para Claude Code. Leer antes de cualquier intervención en es
 
 ---
 
-## Estructura fiscal (contexto, no código)
-
-- Facu opera Be•Travel bajo **Monotributo** actualmente (factura B)
-- Modelo proyectado: **BeTravel SRL** (persona jurídica separada) para preservar el Monotributo de Deel
-- El modelo operativo es de **mandatario**: Be•Travel factura solo su fee de gestión, no el valor total del paquete
-- Umbral de conveniencia para la SRL: ~$3.500.000/mes de facturación
-- Proveedores principales: Tucano Tours (consolidador aéreo), Carnival Tours, RateHawk, MyBeds, Hotelbeds, Bedsonline, Freeway, Top Dest, Grupo Ocho
-
----
-
 ## Proveedores de contenido visual
 
 - Fotos propias de Facu (viajes)
 - Generación IA: Nano Banana (prompts desarrollados en Claude primero)
 - Stock: Unsplash, Pexels
-
----
-
-## Google Drive
-
-- Carpeta principal BeTravel ID: `1SprizMdRbOkIvmGdvPbyJGQSJ4jgFfN6`
-- La integración Drive es **read-only** desde Claude — los archivos deben subirse manualmente
 
 ---
 
