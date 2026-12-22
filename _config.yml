@@ -1,0 +1,6 @@
+# Archivos internos que GitHub Pages no debe publicar
+exclude:
+  - CLAUDE.md
+  - database.rules.json
+  - admin/SEGURIDAD_FIREBASE.md
+  - infra
